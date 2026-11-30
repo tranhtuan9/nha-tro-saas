@@ -111,7 +111,7 @@ export function Select({
       <select
         className={cn(
           INPUT_BASE,
-          "appearance-none pr-9",
+          "appearance-none pr-9 font-normal cursor-pointer text-slate-800",
           error ? "border-danger" : "border-border",
           className,
         )}
@@ -121,7 +121,7 @@ export function Select({
       </select>
       <Icon
         name="chevron_down"
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
       />
     </div>
   );

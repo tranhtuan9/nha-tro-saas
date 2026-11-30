@@ -119,7 +119,10 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
   );
 
   const activeProperties = useMemo(
-    () => properties.rows.filter((property) => property.isActive),
+    () =>
+      properties.rows
+        .filter((property) => property.isActive)
+        .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true })),
     [properties.rows],
   );
   const roomById = useMemo(() => new Map(rooms.rows.map((room) => [room.id, room])), [rooms.rows]);
@@ -131,6 +134,14 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
     () => new Map(activeContracts.rows.map((contract) => [contract.id, contract])),
     [activeContracts.rows],
   );
+
+  const sortedActiveContracts = useMemo(() => {
+    return [...activeContracts.rows].sort((a, b) => {
+      const roomA = roomById.get(a.roomId)?.roomCode ?? "";
+      const roomB = roomById.get(b.roomId)?.roomCode ?? "";
+      return roomA.localeCompare(roomB, "vi", { numeric: true });
+    });
+  }, [activeContracts.rows, roomById]);
 
   const selectedContract = contractId ? contractById.get(contractId) : undefined;
 
@@ -274,7 +285,7 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
               disabled={!propertyId}
             >
               <option value="">Chọn hợp đồng</option>
-              {activeContracts.rows.map((contract) => {
+              {sortedActiveContracts.map((contract) => {
                 const room = roomById.get(contract.roomId);
                 const renter = renterById.get(contract.renterId);
                 return (
@@ -754,6 +765,7 @@ export default function InvoicesPage() {
               <option value="">Tất cả nhà trọ</option>
               {properties.rows
                 .filter((property) => property.isActive)
+                .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }))
                 .map((property) => (
                   <option key={property.id} value={property.id}>
                     {property.name}

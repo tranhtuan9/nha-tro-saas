@@ -214,7 +214,9 @@ interface RoomFormModalProps {
 
 function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomFormModalProps) {
   const options = useMemo(() => {
-    const list = properties.filter((property) => property.isActive || property.id === room?.propertyId);
+    const list = properties
+      .filter((property) => property.isActive || property.id === room?.propertyId)
+      .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
     return list;
   }, [properties, room?.propertyId]);
 
@@ -777,6 +779,7 @@ export default function PropertiesPage() {
                 <option value="">Tất cả nhà trọ</option>
                 {allProperties.rows
                   .filter((property) => property.isActive)
+                  .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }))
                   .map((property) => (
                     <option key={property.id} value={property.id}>
                       {property.name}

@@ -28,7 +28,7 @@ export default function LandingPage() {
             {/* Left Column: Proposition */}
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50/70 px-3 py-1 text-xs font-semibold text-blue-700 mb-6">
-                <span>Nền tảng Cloud SaaS chuyên sâu</span>
+                <span>Hệ thống SaaS Multi-tenant ứng dụng AI</span>
               </div>
               <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl lg:leading-[1.12]">
                 Vận hành nhà trọ chuẩn xác, không còn nhầm lẫn sổ sách.

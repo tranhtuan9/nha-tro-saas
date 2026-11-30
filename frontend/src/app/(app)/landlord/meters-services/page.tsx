@@ -245,7 +245,10 @@ export default function MetersServicesPage() {
 
   const allProperties = usePagedList<Property>("/properties", { pageSize: 100 });
   const activeProperties = useMemo(
-    () => allProperties.rows.filter((property) => property.isActive),
+    () =>
+      allProperties.rows
+        .filter((property) => property.isActive)
+        .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true })),
     [allProperties.rows],
   );
 
@@ -945,6 +948,7 @@ export default function MetersServicesPage() {
                 <option value="">Tất cả nhà trọ</option>
                 {allProperties.rows
                   .filter((property) => property.isActive)
+                  .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }))
                   .map((property) => (
                     <option key={property.id} value={property.id}>
                       {property.name}

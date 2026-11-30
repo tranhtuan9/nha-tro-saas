@@ -51,7 +51,10 @@ export default function CreateInvoicePage() {
 
   const properties = usePagedList<Property>("/properties", { pageSize: 100 });
   const activeProperties = useMemo(
-    () => properties.rows.filter((property) => property.isActive),
+    () =>
+      properties.rows
+        .filter((property) => property.isActive)
+        .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true })),
     [properties.rows],
   );
 
@@ -63,11 +66,6 @@ export default function CreateInvoicePage() {
     status: "ACTIVE",
     propertyId: propertyId || undefined,
   });
-
-  // Không tự động chọn hợp đồng: chỉ lấy khi người dùng đã chọn
-  const contractId = (selectedContractId && activeContracts.rows.some((c) => c.id === selectedContractId))
-    ? selectedContractId
-    : "";
 
   const rooms = usePagedList<Room>("/rooms", { pageSize: 100 });
   const renters = usePagedList<Renter>("/renters", { pageSize: 100 });
@@ -94,6 +92,20 @@ export default function CreateInvoicePage() {
     () => new Map(activeContracts.rows.map((contract) => [contract.id, contract])),
     [activeContracts.rows],
   );
+
+  // Sắp xếp hợp đồng theo mã phòng tự nhiên tăng dần (P101 -> P102 -> P103...)
+  const sortedActiveContracts = useMemo(() => {
+    return [...activeContracts.rows].sort((a, b) => {
+      const roomA = roomById.get(a.roomId)?.roomCode ?? "";
+      const roomB = roomById.get(b.roomId)?.roomCode ?? "";
+      return roomA.localeCompare(roomB, "vi", { numeric: true });
+    });
+  }, [activeContracts.rows, roomById]);
+
+  // Không tự động chọn hợp đồng: chỉ lấy khi người dùng đã chọn
+  const contractId = (selectedContractId && activeContracts.rows.some((c) => c.id === selectedContractId))
+    ? selectedContractId
+    : "";
 
   const selectedContract = contractId ? contractById.get(contractId) : undefined;
 
@@ -263,10 +275,10 @@ export default function CreateInvoicePage() {
                 <Select
                   value={contractId}
                   onChange={(e) => setSelectedContractId(e.target.value)}
-                  disabled={!propertyId || activeContracts.rows.length === 0}
+                  disabled={!propertyId || sortedActiveContracts.length === 0}
                 >
                   <option value="">-- Chọn phòng --</option>
-                  {activeContracts.rows.map((c) => {
+                  {sortedActiveContracts.map((c) => {
                     const room = roomById.get(c.roomId);
                     const renter = renterById.get(c.renterId);
                     return (

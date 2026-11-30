@@ -238,10 +238,19 @@ function ContractFormModal({
     [properties],
   );
   const availableRooms = useMemo(
-    () => rooms.filter((room) => room.status === "AVAILABLE" && activePropertyIds.has(room.propertyId)),
+    () =>
+      rooms
+        .filter((room) => room.status === "AVAILABLE" && activePropertyIds.has(room.propertyId))
+        .sort((a, b) => a.roomCode.localeCompare(b.roomCode, "vi", { numeric: true })),
     [rooms, activePropertyIds],
   );
-  const activeRenters = useMemo(() => renters.filter((renter) => renter.status === "ACTIVE"), [renters]);
+  const activeRenters = useMemo(
+    () =>
+      renters
+        .filter((renter) => renter.status === "ACTIVE")
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, "vi", { numeric: true })),
+    [renters],
+  );
 
   const [roomId, setRoomId] = useState(contract?.roomId ?? "");
   const [renterId, setRenterId] = useState(contract?.renterId ?? "");
@@ -910,6 +919,7 @@ export default function RentersPage() {
                 <option value="">Tất cả nhà trọ</option>
                 {allProperties.rows
                   .filter((property) => property.isActive)
+                  .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }))
                   .map((property) => (
                     <option key={property.id} value={property.id}>
                       {property.name}

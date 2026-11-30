@@ -38,3 +38,10 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
+
+select option {
+  padding: 8px 12px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+}
