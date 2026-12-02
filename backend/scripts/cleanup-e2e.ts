@@ -5,7 +5,7 @@ import path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '../.env'), override: true });
 
 // Dọn dữ liệu test dùng app_system (BYPASSRLS) vì phải xóa dữ liệu của nhiều
-// Tenant do E2E tạo ra, ngoài phạm vi một request đã xác thực (Luật 3).
+// Tenant do E2E tạo ra, ngoài phạm vi một request đã xác thực 
 const systemDbUrl = process.env.SYSTEM_DATABASE_URL;
 if (!systemDbUrl) {
   throw new Error('SYSTEM_DATABASE_URL không được cấu hình trong .env');

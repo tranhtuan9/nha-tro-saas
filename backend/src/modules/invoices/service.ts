@@ -106,6 +106,11 @@ const invoiceListSelect = {
       renter: { select: { id: true, fullName: true } },
     },
   },
+  payments: {
+    where: { status: PaymentStatus.PAID },
+    select: { id: true },
+    take: 1,
+  },
 } satisfies Prisma.InvoiceSelect;
 
 const invoiceDetailSelect = {
@@ -130,7 +135,11 @@ function serializeInvoice(
   invoice: InvoiceListRow,
   today: Date
 ) {
-  const { contract, ...rest } = invoice;
+  const { contract, payments, ...rest } = invoice;
+  const status = getEffectiveStatus(rest.status, rest.dueDate, today);
+  // Hóa đơn PAID có bản ghi Payment thành công -> PAYOS; ngược lại (đổi trạng thái thủ công) -> CASH.
+  const paymentMethod: 'PAYOS' | 'CASH' | null =
+    status === InvoiceStatus.PAID ? (payments.length > 0 ? 'PAYOS' : 'CASH') : null;
   return {
     ...rest,
     billingMonth: dateOnlyToString(rest.billingMonth).slice(0, 7),
@@ -141,7 +150,8 @@ function serializeInvoice(
     waterAmount: rest.waterAmount.toString(),
     serviceAmount: rest.serviceAmount.toString(),
     totalAmount: rest.totalAmount.toString(),
-    status: getEffectiveStatus(rest.status, rest.dueDate, today),
+    status,
+    paymentMethod,
     issueDate: dateOnlyToString(rest.issueDate),
     dueDate: dateOnlyToString(rest.dueDate),
     room: {

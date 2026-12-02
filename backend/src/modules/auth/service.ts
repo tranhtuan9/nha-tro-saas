@@ -30,7 +30,7 @@ const safeUserSelect = {
 
 /**
  * UC08: Đăng ký tài khoản Landlord (Chủ nhà trọ)
- * Luật 11: Tạo Tenant (gói mặc định, hạn dùng thử) + User LANDLORD trong MỘT transaction.
+ *  Tạo Tenant (gói mặc định, hạn dùng thử) + User LANDLORD trong MỘT transaction.
  */
 export async function registerLandlord(input: RegisterLandlordInput) {
   const existingUser = await prismaSystem.user.findUnique({
@@ -105,7 +105,7 @@ export async function registerLandlord(input: RegisterLandlordInput) {
 
 /**
  * UC01, UC09, UC24: Đăng nhập hệ thống
- * Luật 10: Kiểm tra thứ tự: sai mật khẩu → tài khoản bị khóa → Tenant tạm ngưng (bỏ qua với Admin).
+ *  Kiểm tra thứ tự: sai mật khẩu → tài khoản bị khóa → Tenant tạm ngưng (bỏ qua với Admin).
  */
 export async function login(input: LoginInput) {
   // Tìm người dùng bằng prismaSystem (Auth module được dùng BYPASSRLS)

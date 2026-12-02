@@ -7,8 +7,8 @@ import useSWR from "swr";
 import {
   createInvoice,
   getActiveServices,
-  getApiErrorMessage,
   getInvoice,
+  getInvoiceApiErrorMessage,
   getInvoices,
   getMeterSheet,
   notifyApp,
@@ -23,6 +23,7 @@ import {
   currentBillingMonth,
   formatBillingMonth,
   formatCurrency,
+  formatInvoiceRoomStatusTag,
   shiftBillingMonth,
 } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
@@ -109,10 +110,18 @@ export default function CreateInvoicePage() {
 
   const selectedContract = contractId ? contractById.get(contractId) : undefined;
 
+  const meterRowByRoomId = useMemo(
+    () => new Map((meterSheet?.data ?? []).map((row) => [row.roomId, row])),
+    [meterSheet],
+  );
+
   const meterRow = useMemo(() => {
-    if (!selectedContract || !meterSheet) return null;
-    return meterSheet.data.find((row) => row.roomId === selectedContract.roomId) ?? null;
-  }, [selectedContract, meterSheet]);
+    if (!selectedContract) return null;
+    return meterRowByRoomId.get(selectedContract.roomId) ?? null;
+  }, [selectedContract, meterRowByRoomId]);
+
+  const alreadyInvoiced = Boolean(selectedContract) && !meterLoading && Boolean(meterRow?.locked);
+  const noMeterReading = Boolean(selectedContract) && !meterLoading && meterRow !== null && !meterRow.current;
 
   const isServiceSelected = (id: string) => !excludedServiceIds[id];
   const toggleService = (id: string) => {
@@ -178,9 +187,12 @@ export default function CreateInvoicePage() {
     };
   }, [contractId, services]);
 
-  // Tự động gọi preview khi các thông tin thay đổi
+  // Tự động gọi preview khi các thông tin thay đổi và phòng sẵn sàng lập hóa đơn
   useEffect(() => {
-    if (!contractId || !billingMonth) {
+    if (!contractId || !billingMonth || meterLoading || alreadyInvoiced || noMeterReading) {
+      setPreview(null);
+      setError(null);
+      setPreviewing(false);
       return;
     }
     let cancelled = false;
@@ -197,7 +209,7 @@ export default function CreateInvoicePage() {
       } catch (err) {
         if (!cancelled) {
           setPreview(null);
-          setError(getApiErrorMessage(err));
+          setError(getInvoiceApiErrorMessage(err));
         }
       } finally {
         if (!cancelled) setPreviewing(false);
@@ -208,14 +220,19 @@ export default function CreateInvoicePage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [contractId, billingMonth, serviceInputs]);
+  }, [contractId, billingMonth, serviceInputs, meterLoading, alreadyInvoiced, noMeterReading]);
 
-  // Preview chỉ hiển thị khi có đầy đủ hợp đồng và kỳ
-  const activePreview = contractId && billingMonth ? preview : null;
+  // Preview chỉ hiển thị khi hợp đồng sẵn sàng lập hóa đơn kỳ này
+  const activePreview =
+    contractId && billingMonth && !alreadyInvoiced && !noMeterReading ? preview : null;
 
   async function handleConfirmCreate() {
     if (!contractId || !billingMonth) {
       setError("Vui lòng chọn đầy đủ nhà trọ, phòng và kỳ hóa đơn");
+      return;
+    }
+    if (alreadyInvoiced) {
+      setError(`Phòng này đã lập hóa đơn cho kỳ ${formatBillingMonth(billingMonth)} rồi.`);
       return;
     }
     setSubmitting(true);
@@ -229,7 +246,7 @@ export default function CreateInvoicePage() {
       notifyApp({ tone: "success", message: "Đã lập hóa đơn thành công" });
       router.push("/landlord/invoices");
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getInvoiceApiErrorMessage(err));
       setSubmitting(false);
     }
   }
@@ -281,9 +298,11 @@ export default function CreateInvoicePage() {
                   {sortedActiveContracts.map((c) => {
                     const room = roomById.get(c.roomId);
                     const renter = renterById.get(c.renterId);
+                    const mRow = meterRowByRoomId.get(c.roomId);
                     return (
-                      <option key={c.id} value={c.id}>
+                      <option key={c.id} value={c.id} disabled={Boolean(mRow?.locked)}>
                         Phòng {room?.roomCode ?? "—"} ({renter?.fullName ?? "Khách"})
+                        {formatInvoiceRoomStatusTag(mRow)}
                       </option>
                     );
                   })}
@@ -299,6 +318,19 @@ export default function CreateInvoicePage() {
                 />
               </div>
             </div>
+
+            {alreadyInvoiced && (
+              <Alert tone="warning">
+                Phòng này đã lập hóa đơn cho kỳ {formatBillingMonth(billingMonth)} rồi. Vui lòng chọn
+                phòng khác hoặc chuyển kỳ khác.
+              </Alert>
+            )}
+            {noMeterReading && (
+              <Alert tone="warning">
+                Phòng này chưa chốt chỉ số điện nước cho kỳ {formatBillingMonth(billingMonth)}. Vui
+                lòng ghi chỉ số ở mục &ldquo;Điện nước &amp; dịch vụ&rdquo; trước khi lập hóa đơn.
+              </Alert>
+            )}
           </section>
 
           {/* 2. Chỉ số điện nước đã ghi nhận */}

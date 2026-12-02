@@ -361,7 +361,7 @@ function main() {
   out.push('- Tiền tệ (Decimal) trả về dạng **chuỗi**, ví dụ `"3000000.00"`.');
   out.push('- Ngày: `YYYY-MM-DD`; kỳ hóa đơn: `YYYY-MM`; thời gian: ISO 8601 (`2026-10-22T03:12:00.000Z`).');
   out.push('- Vai trò: `ADMIN` (quản trị nền tảng), `LANDLORD` (chủ nhà trọ), `RENTER` (người thuê).');
-  out.push('- Cột "Gói còn hạn": `Có` nghĩa là route tạo mới dữ liệu nghiệp vụ, bị chặn khi gói dịch vụ đã hết hạn (Luật 12).');
+  out.push('- Cột "Gói còn hạn": `Có` nghĩa là route tạo mới dữ liệu nghiệp vụ, bị chặn khi gói dịch vụ đã hết hạn.');
   out.push('- Mã lỗi chung: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED` / `INVALID_TOKEN`, `403 FORBIDDEN` / `NO_TENANT` / `TENANT_SUSPENDED` / `SUBSCRIPTION_EXPIRED`, `404 *_NOT_FOUND`, `409 CONFLICT`, `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`.');
   out.push('');
 

@@ -1,4 +1,4 @@
--- Cho phép app_user cập nhật vòng đời đề xuất AI trên audit_logs (Luật 3, Luật 8)
+-- Cho phép app_user cập nhật vòng đời đề xuất AI trên audit_logs 
 -- mà không cần app_system/BYPASSRLS và không nới lỏng RLS.
 --
 -- Chỉ cấp UPDATE các cột trạng thái/kết quả; trigger chặn mọi thay đổi ngoài

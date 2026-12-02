@@ -108,6 +108,14 @@ export function getApiErrorMessage(error: unknown, fallback = "Đã có lỗi x�
   return fallback;
 }
 
+/** Thông báo lỗi riêng khi lập/xem trước hóa đơn (tránh hiểu nhầm thông báo khóa chỉ số khi sửa điện nước). */
+export function getInvoiceApiErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.code === "METER_READING_LOCKED") {
+    return "Phòng này đã lập hóa đơn cho kỳ này rồi.";
+  }
+  return getApiErrorMessage(error);
+}
+
 export interface InvoiceListParams {
   page?: number;
   pageSize?: number;

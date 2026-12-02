@@ -4,7 +4,7 @@ import { ApiError } from '../lib/ApiError';
 import { UserRole } from '@prisma/client';
 
 /**
- * Middleware chặn tạo mới dữ liệu khi Tenant hết hạn gói dịch vụ (Luật 12)
+ * Middleware chặn tạo mới dữ liệu khi Tenant hết hạn gói dịch vụ 
  */
 export async function requireActiveSubscription(
   req: Request,

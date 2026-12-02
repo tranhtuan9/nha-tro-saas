@@ -8,11 +8,13 @@ import {
   cancelInvoice,
   createInvoice,
   getActiveServices,
+  getApiErrorMessage,
+  getInvoiceApiErrorMessage,
   getMeterSheet,
+  notifyApp,
   previewInvoice,
   type InvoiceListParams,
 } from "@/lib/api";
-import { getApiErrorMessage, notifyApp } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { Alert } from "@/components/ui/Alert";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
@@ -32,6 +34,9 @@ import {
   formatBillingMonth,
   formatCurrency,
   formatDate,
+  formatInvoicePaymentMethod,
+  formatInvoiceRoomStatusTag,
+  INVOICE_PAYMENT_METHOD_SHORT_LABEL,
   shiftBillingMonth,
 } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
@@ -145,10 +150,15 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
 
   const selectedContract = contractId ? contractById.get(contractId) : undefined;
 
+  const meterRowByRoomId = useMemo(
+    () => new Map((meterSheet?.data ?? []).map((row) => [row.roomId, row])),
+    [meterSheet],
+  );
+
   const meterRow = useMemo(() => {
-    if (!selectedContract || !meterSheet) return null;
-    return meterSheet.data.find((row) => row.roomId === selectedContract.roomId) ?? null;
-  }, [selectedContract, meterSheet]);
+    if (!selectedContract) return null;
+    return meterRowByRoomId.get(selectedContract.roomId) ?? null;
+  }, [selectedContract, meterRowByRoomId]);
 
   const serviceInputs = useMemo<CreateInvoiceInput["services"]>(() => {
     const items: CreateInvoiceInput["services"] = [];
@@ -177,6 +187,10 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
       setError("Vui lòng chọn phòng và hợp đồng");
       return;
     }
+    if (alreadyInvoiced) {
+      setError(`Phòng này đã lập hóa đơn cho kỳ ${formatBillingMonth(billingMonth)} rồi.`);
+      return;
+    }
     setPreviewing(true);
     setError(null);
     try {
@@ -184,7 +198,7 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
       setPreview(result);
     } catch (err) {
       setPreview(null);
-      setError(getApiErrorMessage(err));
+      setError(getInvoiceApiErrorMessage(err));
     } finally {
       setPreviewing(false);
     }
@@ -204,12 +218,13 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
       await onCreated();
       onClose();
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getInvoiceApiErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
   }
 
+  const alreadyInvoiced = Boolean(selectedContract) && !meterLoading && Boolean(meterRow?.locked);
   const noMeterReading = Boolean(selectedContract) && !meterLoading && meterRow !== null && !meterRow.current;
 
   return (
@@ -228,7 +243,7 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
             variant="secondary"
             onClick={() => void handlePreview()}
             loading={previewing}
-            disabled={submitting}
+            disabled={submitting || alreadyInvoiced || noMeterReading}
           >
             <Icon name="refresh" className="h-4 w-4" />
             Xem trước
@@ -237,7 +252,7 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
             type="submit"
             form="invoice-create-form"
             loading={submitting}
-            disabled={!preview || previewing}
+            disabled={!preview || previewing || alreadyInvoiced || noMeterReading}
           >
             Phát hành hóa đơn
           </Button>
@@ -246,6 +261,12 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
     >
       <form id="invoice-create-form" onSubmit={handleSubmit} noValidate className="space-y-4">
         {error && <Alert tone="error">{error}</Alert>}
+        {alreadyInvoiced && (
+          <Alert tone="warning">
+            Phòng này đã lập hóa đơn cho kỳ {formatBillingMonth(billingMonth)} rồi. Vui lòng chọn
+            phòng khác hoặc kỳ khác.
+          </Alert>
+        )}
         {noMeterReading && (
           <Alert tone="warning">
             Phòng này chưa ghi nhận chỉ số điện nước cho kỳ {formatBillingMonth(billingMonth)}. Vui lòng
@@ -288,9 +309,11 @@ function InvoiceCreateModal({ open, onClose, onCreated }: InvoiceCreateModalProp
               {sortedActiveContracts.map((contract) => {
                 const room = roomById.get(contract.roomId);
                 const renter = renterById.get(contract.renterId);
+                const mRow = meterRowByRoomId.get(contract.roomId);
                 return (
-                  <option key={contract.id} value={contract.id}>
+                  <option key={contract.id} value={contract.id} disabled={Boolean(mRow?.locked)}>
                     {room?.roomCode ?? "Phòng"} — {renter?.fullName ?? "Người thuê"}
+                    {formatInvoiceRoomStatusTag(mRow)}
                   </option>
                 );
               })}
@@ -483,6 +506,9 @@ function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalProps) {
             <p>Ngày lập: {formatDate(data.issueDate)}</p>
             <p>Hạn thanh toán: {formatDate(data.dueDate)}</p>
             {data.paidAt && <p>Đã trả: {formatDate(data.paidAt)}</p>}
+            {data.status === "PAID" && (
+              <p>Hình thức TT: {formatInvoicePaymentMethod(data.paymentMethod)}</p>
+            )}
           </div>
           <div className="rounded-lg border border-border">
             <div className="space-y-1.5 px-3 py-3">
@@ -638,6 +664,18 @@ export default function InvoicesPage() {
           {INVOICE_STATUS_LABEL[invoice.status]}
         </Badge>
       ),
+    },
+    {
+      key: "paymentMethod",
+      header: "Hình thức TT",
+      cell: (invoice) =>
+        invoice.paymentMethod ? (
+          <Badge tone={invoice.paymentMethod === "PAYOS" ? "info" : "neutral"}>
+            {INVOICE_PAYMENT_METHOD_SHORT_LABEL[invoice.paymentMethod]}
+          </Badge>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
     },
     {
       key: "actions",

@@ -26,11 +26,11 @@ export type ToolOutcome =
   | { type: 'clarification'; message: string }
   | { type: 'error'; message: string }
   | {
-      type: 'proposal';
-      actionType: ProposalActionType;
-      params: CreateInvoiceInput | CreateContractInput | { roomId: string; status: string };
-      preview: unknown;
-    };
+    type: 'proposal';
+    actionType: ProposalActionType;
+    params: CreateInvoiceInput | CreateContractInput | { roomId: string; status: string };
+    preview: unknown;
+  };
 
 const billingMonthRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 const dateOnlyRegex = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -481,7 +481,7 @@ export function isWriteTool(name: string): boolean {
 
 /**
  * Thực thi một lời gọi hàm của model. Mọi tham số do model sinh đều đi qua Zod strict;
- * tên hàm ngoài danh sách trắng bị từ chối. Delegate sang service nghiệp vụ (không tự viết luật).
+ * tên hàm ngoài danh sách trắng bị từ chối. Delegate sang service nghiệp vụ .
  * Không nhận tenantId từ tham số — context (từ JWT) được truyền vào service.
  */
 export async function executeTool(

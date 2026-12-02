@@ -329,7 +329,7 @@ function assertProposalProcessable(row: AuditLogRow, ttlMinutes: number): void {
 }
 
 /**
- * Luật 12: Tenant hết hạn chặn TẠO MỚI dữ liệu nghiệp vụ.
+ * Tenant hết hạn chặn TẠO MỚI dữ liệu nghiệp vụ.
  * Chỉ áp dụng cho createInvoice/createContract (tạo mới); setRoomStatus không bị chặn.
  */
 async function assertSubscriptionActive(context: TenantContext): Promise<void> {
@@ -459,19 +459,19 @@ export async function confirmProposal(
 
   return error
     ? {
-        id: proposalId,
-        status: 'FAILED',
-        confirmedAt: executedAt,
-        executedAt,
-        error,
-      }
+      id: proposalId,
+      status: 'FAILED',
+      confirmedAt: executedAt,
+      executedAt,
+      error,
+    }
     : {
-        id: proposalId,
-        status: 'EXECUTED',
-        confirmedAt: executedAt,
-        executedAt,
-        result,
-      };
+      id: proposalId,
+      status: 'EXECUTED',
+      confirmedAt: executedAt,
+      executedAt,
+      result,
+    };
 }
 
 /**

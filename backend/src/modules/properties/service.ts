@@ -59,7 +59,7 @@ export async function listProperties(context: TenantContext, query: PropertyList
   const rows = await db.property.findMany({
     where,
     select: propertySelect,
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
     skip: (query.page - 1) * query.pageSize,
     take: query.pageSize,
   });

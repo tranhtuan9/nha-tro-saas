@@ -1,3 +1,5 @@
+import type { InvoicePaymentMethod } from "./types";
+
 export function formatCurrency(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
   const amount = typeof value === "number" ? value : Number(String(value).replace(/[,\s]/g, ""));
@@ -113,4 +115,30 @@ export function daysUntilDate(value: string | Date | null | undefined): number |
   const today = new Date();
   const localToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((target.getTime() - localToday.getTime()) / 86_400_000);
+}
+
+export const INVOICE_PAYMENT_METHOD_LABEL: Record<InvoicePaymentMethod, string> = {
+  PAYOS: "QR payOS (Chuyển khoản)",
+  CASH: "Tiền mặt",
+};
+
+export const INVOICE_PAYMENT_METHOD_SHORT_LABEL: Record<InvoicePaymentMethod, string> = {
+  PAYOS: "QR payOS",
+  CASH: "Tiền mặt",
+};
+
+export function formatInvoicePaymentMethod(
+  method: InvoicePaymentMethod | null | undefined,
+): string {
+  return method ? INVOICE_PAYMENT_METHOD_LABEL[method] : "—";
+}
+
+/** Nhãn trạng thái của từng phòng trong dropdown lập hóa đơn dựa theo bảng chỉ số kỳ đang chọn. */
+export function formatInvoiceRoomStatusTag(
+  row: { current: unknown; locked: boolean } | null | undefined,
+): string {
+  if (!row) return "";
+  if (row.locked) return " — Đã lập hóa đơn";
+  if (!row.current) return " — Chưa chốt điện nước";
+  return " — Sẵn sàng lập";
 }

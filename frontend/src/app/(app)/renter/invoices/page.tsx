@@ -19,6 +19,8 @@ import {
   formatCurrency,
   formatDate,
   formatDateTime,
+  formatInvoicePaymentMethod,
+  INVOICE_PAYMENT_METHOD_SHORT_LABEL,
 } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
 import type {
@@ -164,9 +166,12 @@ function InvoiceDetailPanel({ invoice, onPay, paying }: InvoiceDetailPanelProps)
         </Button>
       )}
 
-      {invoice.paidAt && (
+      {(invoice.paidAt || invoice.paymentMethod) && (
         <p className="text-center text-xs text-muted">
-          Đã thanh toán lúc {formatDateTime(invoice.paidAt)}
+          {invoice.paidAt
+            ? `Đã thanh toán lúc ${formatDateTime(invoice.paidAt)}`
+            : "Đã thanh toán"}
+          {invoice.paymentMethod && ` · ${formatInvoicePaymentMethod(invoice.paymentMethod)}`}
         </p>
       )}
     </div>
@@ -281,9 +286,16 @@ export default function RenterInvoicesPage() {
                           {formatCurrency(invoice.totalAmount)}
                         </p>
                       </div>
-                      <Badge tone={STATUS_TONE[invoice.status]}>
-                        {STATUS_LABEL[invoice.status]}
-                      </Badge>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge tone={STATUS_TONE[invoice.status]}>
+                          {STATUS_LABEL[invoice.status]}
+                        </Badge>
+                        {invoice.paymentMethod && (
+                          <Badge tone={invoice.paymentMethod === "PAYOS" ? "info" : "neutral"}>
+                            {INVOICE_PAYMENT_METHOD_SHORT_LABEL[invoice.paymentMethod]}
+                          </Badge>
+                        )}
+                      </div>
                     </button>
                   </li>
                 );

@@ -64,7 +64,7 @@ export async function listRooms(context: TenantContext, query: RoomListQuery) {
   const rows = await db.room.findMany({
     where,
     select: roomSelect,
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ property: { name: 'asc' } }, { roomCode: 'asc' }, { createdAt: 'asc' }],
     skip: (query.page - 1) * query.pageSize,
     take: query.pageSize,
   });

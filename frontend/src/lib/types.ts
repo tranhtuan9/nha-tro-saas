@@ -300,6 +300,8 @@ export interface InvoiceLineItem {
 }
 
 /** Bß║ún ghi h├│a ─æ╞ín trong danh s├ích (GET /api/invoices) ΓÇö tiß╗ün trß║ú dß║íng string. */
+export type InvoicePaymentMethod = "PAYOS" | "CASH";
+
 export interface InvoiceListItem {
   id: string;
   tenantId: string;
@@ -314,6 +316,7 @@ export interface InvoiceListItem {
   serviceAmount: string;
   totalAmount: string;
   status: InvoiceStatus;
+  paymentMethod: InvoicePaymentMethod | null;
   issueDate: string;
   dueDate: string;
   paidAt: string | null;
