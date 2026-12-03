@@ -24,5 +24,6 @@ router.post(
   invoiceController.create
 );
 router.patch('/:id/cancel', requireRole(UserRole.LANDLORD), invoiceController.cancel);
+router.patch('/:id/mark-paid', requireRole(UserRole.LANDLORD), invoiceController.markPaid);
 
 export default router;

@@ -557,6 +557,37 @@ export async function createInvoice(context: TenantContext, input: CreateInvoice
   return result;
 }
 
+async function cancelPendingPaymentForInvoice(
+  db: ReturnType<typeof getTenantDb>,
+  invoiceId: string,
+  reason: string
+) {
+  // Đọc Payment PENDING bằng app_user + RLS (không thấy nếu hóa đơn khác Tenant).
+  const pending = await db.payment.findFirst({
+    where: { invoiceId, status: PaymentStatus.PENDING },
+    select: { id: true, orderCode: true },
+  });
+  if (!pending) return;
+
+  try {
+    await getPaymentGateway().cancelPaymentLink(Number(pending.orderCode), reason);
+  } catch (err) {
+    if (err instanceof PaymentGatewayError) {
+      console.error('[InvoiceCancelPendingPayment]', err.message);
+      throw ApiError.conflict(
+        'INVOICE_HAS_PENDING_PAYMENT',
+        'Hóa đơn đang có giao dịch thanh toán chờ xử lý. Vui lòng thử lại sau ít phút.'
+      );
+    }
+    throw err;
+  }
+  // Ghi ngoài transaction nghiệp vụ (không kéo dài transaction khi gọi cổng thanh toán).
+  await db.payment.update({
+    where: { id: pending.id },
+    data: { status: PaymentStatus.CANCELLED },
+  });
+}
+
 /**
  * UC19: hủy hóa đơn. Chỉ hóa đơn chưa thanh toán; PAID -> 409; đã hủy -> idempotent.
  * Hủy giải phóng chỉ số và cho phép lập lại trong cùng kỳ.
@@ -567,33 +598,7 @@ export async function cancelInvoice(context: TenantContext, invoiceId: string) {
   const db = getTenantDb(context);
   const today = getTodayDateOnly();
 
-  // Đọc Payment PENDING bằng app_user + RLS (không thấy nếu hóa đơn khác Tenant).
-  const pending = await db.payment.findFirst({
-    where: { invoiceId, status: PaymentStatus.PENDING },
-    select: { id: true, orderCode: true },
-  });
-  if (pending) {
-    try {
-      await getPaymentGateway().cancelPaymentLink(
-        Number(pending.orderCode),
-        'Hóa đơn bị hủy bởi chủ nhà'
-      );
-    } catch (err) {
-      if (err instanceof PaymentGatewayError) {
-        console.error('[InvoiceCancelPendingPayment]', err.message);
-        throw ApiError.conflict(
-          'INVOICE_HAS_PENDING_PAYMENT',
-          'Hóa đơn đang có giao dịch thanh toán chờ xử lý. Vui lòng thử lại sau ít phút.'
-        );
-      }
-      throw err;
-    }
-    // Ghi ngoài transaction nghiệp vụ (không kéo dài transaction khi gọi cổng thanh toán).
-    await db.payment.update({
-      where: { id: pending.id },
-      data: { status: PaymentStatus.CANCELLED },
-    });
-  }
+  await cancelPendingPaymentForInvoice(db, invoiceId, 'Hóa đơn bị hủy bởi chủ nhà');
 
   return db.tenantTransaction(async (tx) => {
     const invoice = await tx.invoice.findUnique({
@@ -620,6 +625,91 @@ export async function cancelInvoice(context: TenantContext, invoiceId: string) {
     });
     return serializeInvoice(updated, today);
   });
+}
+
+/**
+ * Chủ trọ xác nhận đã thu tiền mặt cho hóa đơn (UNPAID/OVERDUE -> PAID).
+ * Không tạo bản ghi Payment payOS để phân biệt với thanh toán chuyển khoản QR payOS.
+ * Đã PAID -> idempotent; CANCELLED -> 409.
+ */
+export async function markInvoicePaid(context: TenantContext, invoiceId: string) {
+  const db = getTenantDb(context);
+  const today = getTodayDateOnly();
+
+  await cancelPendingPaymentForInvoice(db, invoiceId, 'Chủ nhà xác nhận đã thu tiền mặt');
+
+  let notifyPayload: {
+    invoiceId: string;
+    renterId: string;
+    roomCode: string;
+    billingMonth: string;
+    totalAmount: string;
+  } | null = null;
+
+  const result = await db.tenantTransaction(async (tx) => {
+    const invoice = await tx.invoice.findUnique({
+      where: { id: invoiceId },
+      select: invoiceListSelect,
+    });
+    if (!invoice) {
+      throw ApiError.notFound('INVOICE_NOT_FOUND', 'Không tìm thấy hóa đơn');
+    }
+    if (invoice.status === InvoiceStatus.CANCELLED) {
+      throw ApiError.conflict(
+        'INVOICE_CANCELLED',
+        'Hóa đơn đã hủy, không thể xác nhận thanh toán'
+      );
+    }
+    if (invoice.status === InvoiceStatus.PAID) {
+      return serializeInvoice(invoice, today);
+    }
+
+    const updated = await tx.invoice.update({
+      where: { id: invoiceId },
+      data: {
+        status: InvoiceStatus.PAID,
+        paidAt: new Date(),
+      },
+      select: invoiceListSelect,
+    });
+
+    const serialized = serializeInvoice(updated, today);
+    notifyPayload = {
+      invoiceId: serialized.id,
+      renterId: serialized.renter.id,
+      roomCode: serialized.room.roomCode,
+      billingMonth: serialized.billingMonth,
+      totalAmount: serialized.totalAmount,
+    };
+    return serialized;
+  });
+
+  // Luật 19: thông báo tạo SAU khi commit, lỗi chỉ ghi log, không làm hỏng nghiệp vụ.
+  if (notifyPayload) {
+    const p = notifyPayload as {
+      invoiceId: string;
+      renterId: string;
+      roomCode: string;
+      billingMonth: string;
+      totalAmount: string;
+    };
+    try {
+      await db.notification.create({
+        data: {
+          tenantId: context.tenantId,
+          userId: p.renterId,
+          type: 'INVOICE_PAID',
+          title: 'Xác nhận thanh toán tiền mặt',
+          content: `Hóa đơn phòng ${p.roomCode}, kỳ ${p.billingMonth} (${p.totalAmount} VND) đã được chủ nhà xác nhận thu tiền mặt.`,
+          entityId: p.invoiceId,
+        },
+      });
+    } catch (err) {
+      console.error('[InvoiceMarkPaidNotification]', err);
+    }
+  }
+
+  return result;
 }
 
 export async function listInvoices(context: TenantContext, query: InvoiceListQuery) {

@@ -40,6 +40,13 @@ export const cancel = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ message: 'Hủy hóa đơn thành công', data: invoice });
 });
 
+export const markPaid = asyncHandler(async (req: Request, res: Response) => {
+  const context = getContext(req);
+  const { id } = invoiceIdParamSchema.parse(req.params);
+  const invoice = await invoiceService.markInvoicePaid(context, id);
+  res.status(200).json({ message: 'Xác nhận thu tiền mặt thành công', data: invoice });
+});
+
 export const summary = asyncHandler(async (req: Request, res: Response) => {
   const context = getContext(req);
   const query = summaryQuerySchema.parse(req.query);

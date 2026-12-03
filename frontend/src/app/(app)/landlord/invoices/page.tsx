@@ -11,6 +11,7 @@ import {
   getApiErrorMessage,
   getInvoiceApiErrorMessage,
   getMeterSheet,
+  markInvoicePaid,
   notifyApp,
   previewInvoice,
   type InvoiceListParams,
@@ -587,6 +588,9 @@ export default function InvoicesPage() {
   const [cancelTarget, setCancelTarget] = useState<InvoiceListItem | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [markPaidTarget, setMarkPaidTarget] = useState<InvoiceListItem | null>(null);
+  const [markPaidBusy, setMarkPaidBusy] = useState(false);
+  const [markPaidError, setMarkPaidError] = useState<string | null>(null);
 
   const filteredRows = useMemo(() => {
     const keyword = debouncedSearch.trim().toLowerCase();
@@ -614,6 +618,22 @@ export default function InvoicesPage() {
       setCancelError(getApiErrorMessage(err));
     } finally {
       setCancelBusy(false);
+    }
+  }
+
+  async function confirmMarkPaid() {
+    if (!markPaidTarget) return;
+    setMarkPaidBusy(true);
+    setMarkPaidError(null);
+    try {
+      await markInvoicePaid(markPaidTarget.id);
+      notifyApp({ tone: "success", message: "Đã xác nhận thu tiền mặt" });
+      setMarkPaidTarget(null);
+      await refreshAll();
+    } catch (err) {
+      setMarkPaidError(getApiErrorMessage(err));
+    } finally {
+      setMarkPaidBusy(false);
     }
   }
 
@@ -690,15 +710,25 @@ export default function InvoicesPage() {
             Xem
           </ActionButton>
           {invoice.status !== "PAID" && invoice.status !== "CANCELLED" && (
-            <ActionButton
-              tone="danger"
-              onClick={() => {
-                setCancelError(null);
-                setCancelTarget(invoice);
-              }}
-            >
-              Hủy
-            </ActionButton>
+            <>
+              <ActionButton
+                onClick={() => {
+                  setMarkPaidError(null);
+                  setMarkPaidTarget(invoice);
+                }}
+              >
+                Thu tiền mặt
+              </ActionButton>
+              <ActionButton
+                tone="danger"
+                onClick={() => {
+                  setCancelError(null);
+                  setCancelTarget(invoice);
+                }}
+              >
+                Hủy
+              </ActionButton>
+            </>
           )}
         </RowActions>
       ),
@@ -856,6 +886,34 @@ export default function InvoicesPage() {
             {cancelError && (
               <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-text">
                 {cancelError}
+              </p>
+            )}
+          </>
+        }
+      />
+
+      <ConfirmDialog
+        open={markPaidTarget !== null}
+        title="Xác nhận thu tiền mặt"
+        tone="primary"
+        confirmLabel="Xác nhận đã thu"
+        loading={markPaidBusy}
+        onCancel={() => setMarkPaidTarget(null)}
+        onConfirm={() => void confirmMarkPaid()}
+        message={
+          <>
+            <p>
+              Xác nhận đã thu tiền mặt{" "}
+              <span className="font-semibold">
+                {formatCurrency(markPaidTarget?.totalAmount)}
+              </span>{" "}
+              cho hóa đơn phòng{" "}
+              <span className="font-semibold">{markPaidTarget?.room.roomCode}</span> kỳ{" "}
+              {formatBillingMonth(markPaidTarget?.billingMonth)}?
+            </p>
+            {markPaidError && (
+              <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-text">
+                {markPaidError}
               </p>
             )}
           </>

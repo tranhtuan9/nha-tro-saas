@@ -170,6 +170,11 @@ export async function cancelInvoice(id: string): Promise<InvoiceListItem> {
   return res.data.data;
 }
 
+export async function markInvoicePaid(id: string): Promise<InvoiceListItem> {
+  const res = await api.patch<ApiEnvelope<InvoiceListItem>>(`/invoices/${id}/mark-paid`);
+  return res.data.data;
+}
+
 export async function getRooms(params: { page?: number; pageSize?: number; propertyId?: string; status?: string; search?: string } = {}): Promise<PageResult<import("./types").RoomListItem>> {
   const res = await api.get<PageResult<import("./types").RoomListItem>>(`/rooms${toQuery(params)}`);
   return res.data;
