@@ -12,6 +12,7 @@ export const registerLandlordSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email không đúng định dạng'),
   password: z.string().min(1, 'Mật khẩu không được để trống'),
+  rememberMe: z.boolean().optional(),
 });
 
 export const forgotPasswordSchema = z.object({

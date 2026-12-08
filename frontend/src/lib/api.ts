@@ -1,5 +1,5 @@
 import axios from "axios";
-import { clearSession, getToken } from "./auth-storage";
+import { clearSession } from "./auth-storage";
 import { ERROR_MESSAGES } from "./error-messages";
 import type {
   AiChatReply,
@@ -7,6 +7,7 @@ import type {
   AiConversationSummary,
   AiProposal,
   ApiEnvelope,
+  ContractSettlementPreview,
   CreateInvoiceInput,
   InvoiceDetail,
   InvoiceListItem,
@@ -57,13 +58,8 @@ const SESSION_ERROR_CODES = new Set(["ACCOUNT_LOCKED", "TENANT_SUSPENDED", "SUBS
 export const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
-});
-
-api.interceptors.request.use((config) => {
-  const raw = getToken();
-  if (raw) config.headers.Authorization = `Bearer ${raw}`;
-  return config;
 });
 
 api.interceptors.response.use(
@@ -79,7 +75,9 @@ api.interceptors.response.use(
           ? "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại."
           : "Đã có lỗi xảy ra. Vui lòng thử lại.");
 
-      if (status === 401 && getToken()) {
+      const requestUrl = error.config?.url ?? "";
+      const isSessionProbe = requestUrl === "/auth/me" || requestUrl === "/auth/login";
+      if (status === 401 && !isSessionProbe) {
         clearSession();
         if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
           window.dispatchEvent(new Event("app:session-expired"));
@@ -193,6 +191,14 @@ export async function getContracts(params: { page?: number; pageSize?: number; r
 
 export async function getContract(id: string): Promise<import("./types").ContractDetail> {
   const res = await api.get<ApiEnvelope<import("./types").ContractDetail>>(`/contracts/${id}`);
+  return res.data.data;
+}
+
+/** Đối chiếu tiền cọc với các hóa đơn chưa thanh toán trước khi trả phòng. */
+export async function getContractSettlementPreview(id: string): Promise<ContractSettlementPreview> {
+  const res = await api.get<ApiEnvelope<ContractSettlementPreview>>(
+    `/contracts/${id}/settlement-preview`,
+  );
   return res.data.data;
 }
 

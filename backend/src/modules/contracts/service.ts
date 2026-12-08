@@ -1,4 +1,4 @@
-import { Prisma, ContractStatus, RoomStatus, UserRole } from '@prisma/client';
+import { Prisma, ContractStatus, InvoiceStatus, RoomStatus, UserRole } from '@prisma/client';
 import { getTenantDb, TenantContext } from '../../lib/db';
 import { ApiError } from '../../lib/ApiError';
 import {
@@ -289,6 +289,37 @@ export async function getContract(context: TenantContext, contractId: string) {
 
   if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp đồng');
   return serializeContractDetail(contract);
+}
+
+/**
+ * Đối chiếu tiền cọc với công nợ trước khi trả phòng.
+ * Chỉ đếm hóa đơn UNPAID (đã gồm hóa đơn quá hạn); không tính hóa đơn CANCELLED/PAID.
+ */
+export async function getContractSettlementPreview(context: TenantContext, contractId: string) {
+  const db = getTenantDb(context);
+
+  return db.tenantTransaction(async (tx) => {
+    const contract = await tx.contract.findUnique({
+      where: { id: contractId },
+      select: { id: true, deposit: true },
+    });
+    if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp đồng');
+
+    const unpaid = await tx.invoice.aggregate({
+      where: { contractId, status: InvoiceStatus.UNPAID },
+      _count: { _all: true },
+      _sum: { totalAmount: true },
+    });
+
+    const unpaidTotalAmount = unpaid._sum.totalAmount ?? new Prisma.Decimal(0);
+    return {
+      contractId: contract.id,
+      deposit: contract.deposit.toString(),
+      unpaidInvoiceCount: unpaid._count._all,
+      unpaidTotalAmount: unpaidTotalAmount.toString(),
+      estimatedRefundAmount: contract.deposit.minus(unpaidTotalAmount).toString(),
+    };
+  });
 }
 
 /**

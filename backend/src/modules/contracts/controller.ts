@@ -41,6 +41,13 @@ export const getById = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ data: contract });
 });
 
+export const settlementPreview = asyncHandler(async (req: Request, res: Response) => {
+  const context = getContext(req);
+  const { id } = contractIdParamSchema.parse(req.params);
+  const preview = await contractService.getContractSettlementPreview(context, id);
+  res.status(200).json({ data: preview });
+});
+
 export const update = asyncHandler(async (req: Request, res: Response) => {
   const context = getContext(req);
   const { id } = contractIdParamSchema.parse(req.params);

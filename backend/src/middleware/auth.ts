@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken, JwtPayload } from '../lib/jwt';
 import { prismaSystem } from '../lib/db';
 import { ApiError } from '../lib/ApiError';
+import { getTokenFromCookie } from '../lib/auth-cookie';
 import { UserRole, UserStatus, TenantStatus } from '@prisma/client';
 
 // Mở rộng kiểu Request của Express để chứa thông tin user đã xác thực
@@ -22,12 +23,13 @@ export async function authenticateJwt(
   next: NextFunction
 ): Promise<void> {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const token = getTokenFromCookie(req) || bearerToken;
+
+  if (!token) {
     next(ApiError.unauthorized('UNAUTHORIZED', 'Thiếu hoặc sai định dạng token xác thực'));
     return;
   }
-
-  const token = authHeader.substring(7);
 
   let payload: JwtPayload;
   try {

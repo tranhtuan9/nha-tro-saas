@@ -19,25 +19,17 @@ export function FullScreenSpinner() {
 }
 
 export function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { token, user } = useAuth();
+  const { user, isLoading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    // Chỉ điều hướng về /login khi thực sự không có token trong cả context lẫn localStorage
-    const stored =
-      typeof window !== "undefined"
-        ? localStorage.getItem("nha_tro_token") ?? sessionStorage.getItem("nha_tro_token")
-        : null;
-    const currentToken = token ?? stored;
+    if (isLoading || user) return;
+    const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
+    router.replace(`/login${next}`);
+  }, [isLoading, user, pathname, router]);
 
-    if (!currentToken) {
-      const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
-      router.replace(`/login${next}`);
-    }
-  }, [token, pathname, router]);
-
-  if (!token || !user) return <FullScreenSpinner />;
+  if (isLoading || !user) return <FullScreenSpinner />;
   return <>{children}</>;
 }
 

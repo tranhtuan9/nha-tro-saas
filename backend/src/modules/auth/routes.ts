@@ -36,6 +36,7 @@ const forgotPasswordLimiter = rateLimit({
 // --- Public Endpoints ---
 router.post('/register', authController.register);
 router.post('/login', loginLimiter, authController.login);
+router.post('/logout', authController.logout);
 router.post('/forgot-password', forgotPasswordLimiter, authController.forgotPassword);
 router.post('/reset-password', authController.resetPassword);
 

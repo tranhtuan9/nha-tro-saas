@@ -15,7 +15,7 @@ import { FullScreenSpinner } from "@/components/guards";
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, token, user } = useAuth();
+  const { login, user, isLoading } = useAuth();
 
   const nextParam = searchParams.get("next");
   const nextPath =
@@ -37,12 +37,12 @@ export function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (token && user) {
+    if (user) {
       router.replace(nextPath ?? getHomePathForRole(user.role));
     }
-  }, [token, user, nextPath, router]);
+  }, [user, nextPath, router]);
 
-  if (token) {
+  if (isLoading || user) {
     return <FullScreenSpinner />;
   }
 

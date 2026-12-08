@@ -23,8 +23,8 @@ export interface RegisterInput {
 }
 
 interface AuthContextValue {
-  token: string | null;
   user: User | null;
+  isLoading: boolean;
   tenantName: string | null;
   /** Hạn dùng hiện có (từ login hoặc /auth/me khi backend bổ sung); null nếu chưa biết. */
   subscriptionEnd: string | null;
@@ -36,7 +36,7 @@ interface AuthContextValue {
   plan: PlanInfo | null;
   login: (email: string, password: string, rememberMe: boolean) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<User | null>;
 }
 
@@ -58,16 +58,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     getSessionSnapshot,
     getSessionServerSnapshot,
   );
-  const token = session.token;
-  const tenantName = session.tenantName;
-
-  const { data, mutate } = useSWR<ApiEnvelope<MePayload>>(token ? ME_KEY : null, meFetcher, {
+  const { data, mutate, isLoading } = useSWR<ApiEnvelope<MePayload>>(ME_KEY, meFetcher, {
     revalidateOnFocus: false,
     shouldRetryOnError: (error) => !(error instanceof ApiError && error.status === 401),
   });
 
-  const user = token ? (data?.data ?? null) : null;
+  const user = data?.data ?? null;
   const meTenant = data?.data.tenant ?? null;
+  const tenantName = meTenant?.name ?? session.tenantName;
   const subscriptionEnd = meTenant?.subscriptionEnd ?? session.subscriptionEnd;
   const plan = meTenant?.plan ?? null;
   const subscriptionExpired = isSubscriptionExpired(subscriptionEnd);
@@ -91,9 +89,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string, rememberMe: boolean) => {
-      const res = await api.post<ApiEnvelope<AuthResponse>>("/auth/login", { email, password });
+      const res = await api.post<ApiEnvelope<AuthResponse>>("/auth/login", {
+        email,
+        password,
+        rememberMe,
+      });
       const payload = res.data.data;
-      setSession(payload.token, rememberMe, payload.tenant?.name ?? null, payload.tenant?.subscriptionEnd ?? null);
+      setSession(payload.tenant?.name ?? null, payload.tenant?.subscriptionEnd ?? null);
       await globalMutate<ApiEnvelope<MePayload>>(
         ME_KEY,
         { data: { ...payload.user, tenant: payload.tenant ?? undefined } },
@@ -114,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         tenantName: input.tenantName.trim(),
       });
       const payload = res.data.data;
-      setSession(payload.token, false, payload.tenant?.name ?? null, payload.tenant?.subscriptionEnd ?? null);
+      setSession(payload.tenant?.name ?? null, payload.tenant?.subscriptionEnd ?? null);
       await globalMutate<ApiEnvelope<MePayload>>(
         ME_KEY,
         { data: { ...payload.user, tenant: payload.tenant ?? undefined } },
@@ -125,7 +127,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [globalMutate],
   );
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    await api.post("/auth/logout").catch(() => undefined);
     clearSession();
     void globalMutate(ME_KEY, undefined, { revalidate: false });
     router.replace("/login");
@@ -138,8 +141,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      token,
       user,
+      isLoading,
       tenantName,
       subscriptionEnd,
       subscriptionExpired,
@@ -151,8 +154,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
     }),
     [
-      token,
       user,
+      isLoading,
       tenantName,
       subscriptionEnd,
       subscriptionExpired,

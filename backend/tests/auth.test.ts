@@ -3,6 +3,7 @@ import request from 'supertest';
 import app from '../src/app';
 import { prismaSystem } from '../src/lib/db';
 import { lastSentEmailForTest } from '../src/lib/mail';
+import { AUTH_COOKIE_NAME } from '../src/lib/auth-cookie';
 import { UserStatus, TenantStatus, UserRole } from '@prisma/client';
 
 describe('Kiểm thử Module Xác thực & Hồ sơ (Auth & Profile)', () => {
@@ -326,6 +327,61 @@ describe('Kiểm thử Module Xác thực & Hồ sơ (Auth & Profile)', () => {
         });
 
       expect(resLogin.status).toBe(200);
+    });
+  });
+
+  describe('5. Lưu JWT trong httpOnly Cookie', () => {
+    const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@example.com';
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'change_me';
+    let setCookie: string;
+    let cookie: string;
+
+    beforeAll(async () => {
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ email: adminEmail, password: adminPassword });
+      expect(res.status).toBe(200);
+      setCookie = res.headers['set-cookie'][0];
+      cookie = setCookie.split(';')[0];
+    });
+
+    it('Đăng nhập trả về Set-Cookie chứa JWT với cờ HttpOnly', () => {
+      expect(setCookie).toContain(`${AUTH_COOKIE_NAME}=`);
+      expect(setCookie).toContain('HttpOnly');
+      expect(setCookie).toContain('SameSite=Lax');
+      expect(setCookie).toContain('Path=/');
+      expect(setCookie).toContain('Max-Age=');
+    });
+
+    it('Xác thực bằng cookie mà không cần header Authorization', async () => {
+      const res = await request(app).get('/api/auth/me').set('Cookie', cookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.role).toBe(UserRole.ADMIN);
+    });
+
+    it('Ưu tiên cookie khi có cả cookie hợp lệ và Bearer không hợp lệ', async () => {
+      const res = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', cookie)
+        .set('Authorization', 'Bearer invalid-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.role).toBe(UserRole.ADMIN);
+    });
+
+    it('POST /api/auth/logout xóa cookie và phiên không còn hợp lệ', async () => {
+      const logout = await request(app).post('/api/auth/logout').set('Cookie', cookie);
+
+      expect(logout.status).toBe(200);
+      const clearedCookie: string = logout.headers['set-cookie'][0];
+      expect(clearedCookie).toContain(`${AUTH_COOKIE_NAME}=;`);
+      expect(clearedCookie).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+
+      const afterLogout = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', clearedCookie.split(';')[0]);
+      expect(afterLogout.status).toBe(401);
     });
   });
 });

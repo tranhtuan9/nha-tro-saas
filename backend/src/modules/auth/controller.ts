@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import * as authService from './service';
 import { asyncHandler } from '../../lib/asyncHandler';
 import { ApiError } from '../../lib/ApiError';
+import { clearAuthCookie, setAuthCookie } from '../../lib/auth-cookie';
 import {
   registerLandlordSchema,
   loginSchema,
@@ -14,6 +15,7 @@ import {
 export const register = asyncHandler(async (req: Request, res: Response) => {
   const validated = registerLandlordSchema.parse(req.body);
   const result = await authService.registerLandlord(validated);
+  setAuthCookie(res, result.token);
   res.status(201).json({
     message: 'Đăng ký tài khoản chủ trọ thành công',
     data: result,
@@ -23,11 +25,17 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const validated = loginSchema.parse(req.body);
   const result = await authService.login(validated);
+  setAuthCookie(res, result.token, validated.rememberMe !== false);
   res.status(200).json({
     message: 'Đăng nhập thành công',
     data: result,
   });
 });
+
+export const logout = (_req: Request, res: Response) => {
+  clearAuthCookie(res);
+  res.status(200).json({ message: 'Đăng xuất thành công' });
+};
 
 export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
   const validated = forgotPasswordSchema.parse(req.body);

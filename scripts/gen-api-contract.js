@@ -354,7 +354,7 @@ function main() {
   out.push('## Quy ước chung');
   out.push('');
   out.push('- Base URL: `/api`. Mọi route dưới đây đã gồm tiền tố `/api`.');
-  out.push('- Xác thực: header `Authorization: Bearer <token>` (JWT do `POST /api/auth/login` trả về).');
+  out.push('- Xác thực: cookie `nha_tro_token` (httpOnly, do `POST /api/auth/login` thiết lập); fallback header `Authorization: Bearer <token>` khi không có cookie.');
   out.push('- Định dạng lỗi: `{ "error": { "code": "TENANT_SUSPENDED", "message": "...", "details": ... } }`.');
   out.push('- Thành công: `{ "data": ... }`, hoặc `{ "message": "...", "data": ... }` với route tạo mới.');
   out.push('- Danh sách có phân trang: `?page=1&pageSize=20` → `{ data, pagination: { page, pageSize, total } }`.');

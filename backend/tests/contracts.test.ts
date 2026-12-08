@@ -9,6 +9,7 @@ import {
   TenantStatus,
   RoomStatus,
   ContractStatus,
+  InvoiceStatus,
 } from '@prisma/client';
 
 const PASSWORD = 'Password123!';
@@ -775,6 +776,120 @@ describe('Module Hợp đồng (UC15) — /api/contracts', () => {
 
       const patch = await authPatch(renterA1Token, `/api/contracts/${contractTerminatedFixtureId}`);
       expect(patch.status).toBe(403);
+    });
+  });
+
+  describe('Đối chiếu công nợ khi trả phòng (GET /:id/settlement-preview)', () => {
+    let settlementContractId = '';
+    let renterToken = '';
+
+    beforeAll(async () => {
+      const created = await authPost(landlordAToken, {
+        roomId: rooms['A2P'],
+        renterId: renterA1Id,
+        startDate: '2026-10-01',
+        endDate: '2027-10-01',
+        monthlyRent: 3000000,
+        deposit: 5000000,
+      });
+      expect(created.status).toBe(201);
+      settlementContractId = created.body.data.id;
+
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({ email: `contract.renter.a1.${ts}@example.com`, password: PASSWORD });
+      expect(login.status).toBe(200);
+      renterToken = login.body.data.token;
+
+      const invoices: [string, string, InvoiceStatus][] = [
+        ['2026-10-01', '2000000', InvoiceStatus.UNPAID],
+        ['2026-11-01', '1500000', InvoiceStatus.UNPAID],
+        ['2026-12-01', '9000000', InvoiceStatus.PAID],
+        ['2027-01-01', '8000000', InvoiceStatus.CANCELLED],
+      ];
+      for (const [billingMonth, amount, status] of invoices) {
+        const reading = await prismaSystem.meterReading.create({
+          data: {
+            tenantId: tenantAId,
+            roomId: rooms['A2P'],
+            billingMonth: new Date(billingMonth),
+            electricityIndex: 100,
+            waterIndex: 10,
+            electricityUsage: 0,
+            waterUsage: 0,
+          },
+        });
+        await prismaSystem.invoice.create({
+          data: {
+            tenantId: tenantAId,
+            contractId: settlementContractId,
+            meterReadingId: reading.id,
+            billingMonth: new Date(billingMonth),
+            electricityUnitPrice: 3500,
+            waterUnitPrice: 20000,
+            rentAmount: 0,
+            electricityAmount: 0,
+            waterAmount: 0,
+            serviceAmount: 0,
+            totalAmount: amount,
+            status,
+            issueDate: new Date(billingMonth),
+            dueDate: new Date(billingMonth),
+          },
+        });
+      }
+    });
+
+    function authGet(token: string, contractId: string) {
+      return request(app)
+        .get(`/api/contracts/${contractId}/settlement-preview`)
+        .set('Authorization', `Bearer ${token}`);
+    }
+
+    it('Chỉ tính hóa đơn UNPAID: đếm số lượng, tổng nợ và tiền hoàn lại bằng Decimal/string', async () => {
+      const res = await authGet(landlordAToken, settlementContractId);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({
+        contractId: settlementContractId,
+        deposit: '5000000',
+        unpaidInvoiceCount: 2,
+        unpaidTotalAmount: '3500000',
+        estimatedRefundAmount: '1500000',
+      });
+    });
+
+    it('Không có hóa đơn chưa thu -> hoàn lại đúng tiền cọc', async () => {
+      const roomId = await createRoomDirect(tenantAId, propertyA1Id, newCode('SETL'));
+      const created = await authPost(landlordAToken, {
+        roomId,
+        renterId: renterA2Id,
+        startDate: '2026-10-01',
+        endDate: '2027-10-01',
+        monthlyRent: 3000000,
+        deposit: 4000000,
+      });
+      expect(created.status).toBe(201);
+
+      const res = await authGet(landlordAToken, created.body.data.id);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({
+        unpaidInvoiceCount: 0,
+        unpaidTotalAmount: '0',
+        estimatedRefundAmount: '4000000',
+      });
+    });
+
+    it('Hợp đồng của Tenant khác -> 404 CONTRACT_NOT_FOUND', async () => {
+      const res = await authGet(landlordAToken, contractBId);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('CONTRACT_NOT_FOUND');
+    });
+
+    it('RENTER -> 403 FORBIDDEN', async () => {
+      const res = await authGet(renterToken, settlementContractId);
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
     });
   });
 

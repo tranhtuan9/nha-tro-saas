@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, apiFetcher, getApiErrorMessage, notifyApp } from "@/lib/api";
+import { api, apiFetcher, getApiErrorMessage, getContractSettlementPreview, notifyApp } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -18,7 +18,14 @@ import { Tabs } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { daysUntilDate, formatCurrency, formatDate, formatPhone, isValidEmail, toDateInputValue } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
-import type { ApiEnvelope, Contract, Property, Renter, Room } from "@/lib/types";
+import type {
+  ApiEnvelope,
+  Contract,
+  ContractSettlementPreview,
+  Property,
+  Renter,
+  Room,
+} from "@/lib/types";
 import useSWR from "swr";
 
 const CONTRACT_STATUS_LABEL: Record<Contract["status"], string> = {
@@ -443,6 +450,101 @@ function ContractFormModal({
   );
 }
 
+interface RenewContractModalProps {
+  contract: Contract;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => Promise<unknown>;
+}
+
+function RenewContractModal({ contract, open, onClose, onSaved }: RenewContractModalProps) {
+  const [endDate, setEndDate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const currentEndDate = contract.endDate.slice(0, 10);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!endDate || endDate <= currentEndDate) {
+      setError("Ngày kết thúc mới phải lớn hơn ngày hiện tại");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.patch(`/contracts/${contract.id}`, { endDate });
+      notifyApp({ tone: "success", message: "Đã gia hạn hợp đồng" });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <FormModal
+      open={open}
+      onClose={onClose}
+      title="Gia hạn hợp đồng"
+      description={`Hạn hiện tại: ${formatDate(contract.endDate)}`}
+      submitLabel="Gia hạn"
+      submitting={submitting}
+      error={error}
+      onSubmit={handleSubmit}
+    >
+      <Field label="Ngày kết thúc mới" htmlFor="renew-end-date" required>
+        <TextInput
+          id="renew-end-date"
+          type="date"
+          min={currentEndDate}
+          value={endDate}
+          onChange={(event) => setEndDate(event.target.value)}
+        />
+      </Field>
+    </FormModal>
+  );
+}
+
+function SettlementSummary({
+  preview,
+  loading,
+  error,
+}: {
+  preview: ContractSettlementPreview | null;
+  loading: boolean;
+  error: string | null;
+}) {
+  if (loading) return <p className="mt-3 text-sm text-muted">Đang đối chiếu công nợ...</p>;
+  if (error) {
+    return (
+      <p className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-text">{error}</p>
+    );
+  }
+  if (!preview) return null;
+
+  const refund = Number(preview.estimatedRefundAmount);
+  return (
+    <div className="mt-3 space-y-1 rounded-lg bg-canvas p-3 text-xs">
+      <p>
+        Tiền cọc hiện có: <span className="font-semibold">{formatCurrency(preview.deposit)}</span>
+      </p>
+      <p>
+        Hóa đơn chưa thanh toán: <span className="font-semibold">{preview.unpaidInvoiceCount}</span> —
+        tổng nợ <span className="font-semibold">{formatCurrency(preview.unpaidTotalAmount)}</span>
+      </p>
+      <p>
+        {refund < 0 ? "Cần thu thêm" : "Dự kiến hoàn tiền cọc"}:{" "}
+        <span className={`font-semibold ${refund < 0 ? "text-danger-text" : "text-ink"}`}>
+          {formatCurrency(Math.abs(refund))}
+        </span>
+      </p>
+    </div>
+  );
+}
+
 export default function RentersPage() {
   const { canCreate } = useAuth();
 
@@ -485,6 +587,10 @@ export default function RentersPage() {
   const [contractModal, setContractModal] = useState<
     { mode: "create" | "edit"; contract: Contract | null } | null
   >(null);
+  const [renewTarget, setRenewTarget] = useState<Contract | null>(null);
+  const [settlement, setSettlement] = useState<ContractSettlementPreview | null>(null);
+  const [settlementLoading, setSettlementLoading] = useState(false);
+  const [settlementError, setSettlementError] = useState<string | null>(null);
   const [inviteTarget, setInviteTarget] = useState<Renter | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -547,6 +653,28 @@ export default function RentersPage() {
       setInviteError(getApiErrorMessage(err));
     } finally {
       setInviteBusy(false);
+    }
+  }
+
+  async function openSettlement(target: Contract, action: "end" | "terminate") {
+    setSettlement(null);
+    setSettlementError(null);
+    setSettlementLoading(true);
+    if (action === "end") {
+      setEndError(null);
+      setEndTarget(target);
+    } else {
+      setTerminateError(null);
+      setTerminateReason("");
+      setTerminateTarget(target);
+    }
+
+    try {
+      setSettlement(await getContractSettlementPreview(target.id));
+    } catch (err) {
+      setSettlementError(getApiErrorMessage(err));
+    } finally {
+      setSettlementLoading(false);
     }
   }
 
@@ -754,21 +882,13 @@ export default function RentersPage() {
             >
               Sửa
             </ActionButton>
-            <ActionButton
-              onClick={() => {
-                setEndError(null);
-                setEndTarget(contract);
-              }}
-            >
+            <ActionButton onClick={() => setRenewTarget(contract)}>Gia hạn</ActionButton>
+            <ActionButton onClick={() => void openSettlement(contract, "end")}>
               Kết thúc
             </ActionButton>
             <ActionButton
               tone="danger"
-              onClick={() => {
-                setTerminateError(null);
-                setTerminateReason("");
-                setTerminateTarget(contract);
-              }}
+              onClick={() => void openSettlement(contract, "terminate")}
             >
               Chấm dứt
             </ActionButton>
@@ -969,6 +1089,16 @@ export default function RentersPage() {
         />
       )}
 
+      {renewTarget && (
+        <RenewContractModal
+          key={renewTarget.id}
+          contract={renewTarget}
+          open
+          onClose={() => setRenewTarget(null)}
+          onSaved={refreshAll}
+        />
+      )}
+
       <ConfirmDialog
         open={inviteTarget !== null}
         title="Gửi lại lời mời"
@@ -996,7 +1126,7 @@ export default function RentersPage() {
         open={endTarget !== null}
         title="Kết thúc hợp đồng"
         confirmLabel="Kết thúc hợp đồng"
-        loading={endBusy}
+        loading={endBusy || settlementLoading}
         onCancel={() => setEndTarget(null)}
         onConfirm={() => void confirmEnd()}
         message={
@@ -1008,6 +1138,11 @@ export default function RentersPage() {
               </span>{" "}
               sẽ kết thúc theo kỳ và phòng trở lại trạng thái còn trống.
             </p>
+            <SettlementSummary
+              preview={settlement}
+              loading={settlementLoading}
+              error={settlementError}
+            />
             {endError && (
               <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-text">{endError}</p>
             )}
@@ -1021,7 +1156,7 @@ export default function RentersPage() {
         title="Chấm dứt hợp đồng"
         description="Chấm dứt sớm hợp đồng đang hiệu lực. Phòng sẽ trở lại trạng thái còn trống."
         submitLabel="Chấm dứt hợp đồng"
-        submitting={terminateBusy}
+        submitting={terminateBusy || settlementLoading}
         error={terminateError}
         onSubmit={(event) => {
           event.preventDefault();
@@ -1038,6 +1173,11 @@ export default function RentersPage() {
             placeholder="Ví dụ: Người thuê vi phạm nội quy..."
           />
         </Field>
+        <SettlementSummary
+          preview={settlement}
+          loading={settlementLoading}
+          error={settlementError}
+        />
       </FormModal>
     </div>
   );

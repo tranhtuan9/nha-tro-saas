@@ -50,7 +50,7 @@ function webhookData(orderCode: number, amount: number): Record<string, unknown>
   };
 }
 
-function postWebhook(body: unknown) {
+function postWebhook(body: string | object | undefined) {
   return request(app).post('/api/webhooks/payos').send(body);
 }
 

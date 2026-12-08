@@ -203,6 +203,14 @@ export interface ContractDetail extends Contract {
   renter: { id: string; fullName: string; email: string; phone: string | null };
 }
 
+export interface ContractSettlementPreview {
+  contractId: string;
+  deposit: string;
+  unpaidInvoiceCount: number;
+  unpaidTotalAmount: string;
+  estimatedRefundAmount: string;
+}
+
 export interface ServiceItem {
   id: string;
   tenantId: string;
