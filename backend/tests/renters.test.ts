@@ -472,6 +472,39 @@ describe('Module Người thuê (UC14) — /api/renters', () => {
       expect(res.body.error.code).toBe('FORBIDDEN');
     });
 
+    it('ADMIN và RENTER bị chặn trên detail/create/update/resend-invite', async () => {
+      const adminLogin = await request(app).post('/api/auth/login').send({
+        email: process.env.SEED_ADMIN_EMAIL || 'admin@example.com',
+        password: process.env.SEED_ADMIN_PASSWORD || 'change_me',
+      });
+      const renterLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ email: `renter.a1.${ts}@example.com`, password: PASSWORD });
+      const tokens = [adminLogin.body.data.token as string, renterLogin.body.data.token as string];
+
+      for (const token of tokens) {
+        const detail = await request(app)
+          .get(`/api/renters/${renterA1Id}`)
+          .set('Authorization', `Bearer ${token}`);
+        const create = await request(app)
+          .post('/api/renters')
+          .set('Authorization', `Bearer ${token}`)
+          .send({});
+        const update = await request(app)
+          .patch(`/api/renters/${renterA1Id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ fullName: 'Đổi trộm' });
+        const resend = await request(app)
+          .post(`/api/renters/${renterA1Id}/resend-invite`)
+          .set('Authorization', `Bearer ${token}`);
+
+        for (const res of [detail, create, update, resend]) {
+          expect(res.status).toBe(403);
+          expect(res.body.error.code).toBe('FORBIDDEN');
+        }
+      }
+    });
+
     it('Tenant SUSPENDED -> 403 TENANT_SUSPENDED', async () => {
       await prismaSystem.tenant.update({
         where: { id: tenantAId },

@@ -214,7 +214,7 @@ async function main() {
   console.log('\n=== KẾT QUẢ ĐO LƯỜNG HIỆU NĂNG HỆ THỐNG (LOAD TEST SUMMARY) ===\n');
   console.log('| Kịch bản kiểm thử (API Endpoint) | Tổng Requests | Đồng thời (Concurrency) | Thông lượng (Req/s) | Độ trễ TB (Avg) | Độ trễ p50 (Median) | Độ trễ p95 | Độ trễ p99 | Tỷ lệ lỗi |');
   console.log('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |');
-  
+
   const printRow = (name: string, c: number, s: LatencyStats) => {
     const errRate = ((s.errors / (s.count + s.errors)) * 100).toFixed(2) + '%';
     console.log(

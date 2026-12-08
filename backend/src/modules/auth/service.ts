@@ -28,6 +28,8 @@ const safeUserSelect = {
   createdAt: true,
 };
 
+const adminSafeUserSelect = { ...safeUserSelect, nationalId: false };
+
 /**
  * UC08: Đăng ký tài khoản Landlord (Chủ nhà trọ)
  *  Tạo Tenant (gói mặc định, hạn dùng thử) + User LANDLORD trong MỘT transaction.
@@ -152,6 +154,11 @@ export async function login(input: LoginInput) {
 
   const { passwordHash: _passwordHash, ...safeUser } = user;
 
+  if (user.role === UserRole.ADMIN) {
+    const { nationalId: _nationalId, ...adminUser } = safeUser;
+    return { token, user: adminUser, tenant };
+  }
+
   return {
     token,
     user: safeUser,
@@ -252,7 +259,7 @@ export async function getProfile(userId: string, role: UserRole, tenantId: strin
   if (role === UserRole.ADMIN || !tenantId) {
     const user = await prismaSystem.user.findUnique({
       where: { id: userId },
-      select: safeUserSelect,
+      select: adminSafeUserSelect,
     });
     if (!user) throw ApiError.notFound('PROFILE_NOT_FOUND', 'Không tìm thấy người dùng');
     return { ...user, tenant: null };

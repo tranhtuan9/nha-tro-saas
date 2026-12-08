@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useAuth } from "@/lib/auth-context";
+import { useEffect, useRef, useState } from "react";
 import {
   aiChat,
   confirmProposal,
+  getAiConversation,
   getApiErrorMessage,
   rejectProposal,
 } from "@/lib/api";
@@ -17,7 +17,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { formatBillingMonth, formatCurrency, formatDateTime } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
-import type { AiChatReply, AiHistoryEntry, AiProposal, AiProposalStatus, InvoicePreview } from "@/lib/types";
+import type {
+  AiConversationSummary,
+  AiHistoryRole,
+  AiProposal,
+  AiProposalStatus,
+  InvoicePreview,
+} from "@/lib/types";
 
 const PROPOSAL_STATUS_LABEL: Record<AiProposalStatus, string> = {
   PROPOSED: "Chờ xác nhận",
@@ -42,7 +48,7 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 interface ChatMessage {
-  role: AiHistoryEntry["role"];
+  role: AiHistoryRole;
   text: string;
 }
 
@@ -259,10 +265,9 @@ function ProposalPreview({ proposal }: { proposal: AiProposal }) {
 }
 
 export default function AiPage() {
-  const { user } = useAuth();
-  const storageKey = user?.id ? `nha_tro_ai_history_${user.id}` : "nha_tro_ai_history";
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isLoadedFromStorage, setIsLoadedFromStorage] = useState(false);
+  const [conversationLoading, setConversationLoading] = useState(false);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -276,42 +281,32 @@ export default function AiPage() {
   const [proposalPage, setProposalPage] = useState(1);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
-        }
-      }
-    } catch {
-      // Bỏ qua lỗi đọc localStorage
-    } finally {
-      setIsLoadedFromStorage(true);
-    }
-  }, [storageKey]);
+  const conversationsList = usePagedList<AiConversationSummary>("/ai/conversations", {
+    page: 1,
+    pageSize: 50,
+  });
 
-  useEffect(() => {
-    if (!isLoadedFromStorage) return;
-    try {
-      if (messages.length > 0) {
-        window.localStorage.setItem(storageKey, JSON.stringify(messages));
-      } else {
-        window.localStorage.removeItem(storageKey);
-      }
-    } catch {
-      // Bỏ qua lỗi ghi localStorage
-    }
-  }, [messages, storageKey, isLoadedFromStorage]);
-
-  function clearHistory() {
+  function startNewConversation() {
     setMessages([]);
+    setActiveConversationId(null);
     setActiveProposal(null);
+    setError(null);
+    setInput("");
+  }
+
+  async function openConversation(id: string) {
+    if (sending || conversationLoading || id === activeConversationId) return;
+    setConversationLoading(true);
+    setError(null);
     try {
-      window.localStorage.removeItem(storageKey);
-    } catch {
-      // Bỏ qua
+      const detail = await getAiConversation(id);
+      setMessages(detail.messages.map((message) => ({ role: message.role, text: message.content })));
+      setActiveConversationId(id);
+      setActiveProposal(null);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setConversationLoading(false);
     }
   }
 
@@ -329,11 +324,6 @@ export default function AiPage() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, activeProposal]);
 
-  const history = useMemo<AiHistoryEntry[]>(
-    () => messages.map((message) => ({ role: message.role, text: message.text })),
-    [messages],
-  );
-
   async function send(text: string) {
     const message = text.trim();
     if (!message || sending) return;
@@ -342,8 +332,12 @@ export default function AiPage() {
     setMessages((prev) => [...prev, { role: "user", text: message }]);
     setInput("");
     try {
-      const result: AiChatReply = await aiChat(message, history);
+      const result = await aiChat(message, activeConversationId ?? undefined);
       setMessages((prev) => [...prev, { role: "assistant", text: result.reply }]);
+      if (result.conversationId !== activeConversationId) {
+        setActiveConversationId(result.conversationId);
+        void conversationsList.mutate();
+      }
       if (result.proposal) {
         setProposalError(null);
         setActiveProposal(result.proposal);
@@ -408,7 +402,51 @@ export default function AiPage() {
         description="Tra cứu thông tin và tạo hóa đơn bằng ngôn ngữ tự nhiên. Mọi thao tác ghi dữ liệu đều cần bạn xác nhận."
       />
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)_22rem]">
+        <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <h2 className="text-sm font-semibold text-ink">Lịch sử trò chuyện</h2>
+            <button
+              type="button"
+              onClick={startNewConversation}
+              title="Bắt đầu cuộc trò chuyện mới"
+              className="flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs font-medium text-muted transition-colors hover:border-primary hover:text-primary"
+            >
+              <Icon name="add" className="h-3.5 w-3.5" />
+              Mới
+            </button>
+          </div>
+          {conversationsList.isLoading ? (
+            <p className="px-4 py-6 text-center text-xs text-muted">Đang tải...</p>
+          ) : conversationsList.rows.length === 0 ? (
+            <p className="px-4 py-6 text-center text-xs text-muted">
+              Chưa có cuộc trò chuyện nào.
+            </p>
+          ) : (
+            <ul className="max-h-[34rem] divide-y divide-border overflow-y-auto">
+              {conversationsList.rows.map((conversation) => (
+                <li key={conversation.id}>
+                  <button
+                    type="button"
+                    onClick={() => void openConversation(conversation.id)}
+                    disabled={sending || conversationLoading}
+                    className={`w-full px-4 py-3 text-left transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50 ${
+                      activeConversationId === conversation.id ? "bg-primary-soft/40" : ""
+                    }`}
+                  >
+                    <span className="block truncate text-sm font-medium text-ink">
+                      {conversation.title}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-muted">
+                      {formatDateTime(conversation.updatedAt)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <div>
           <div className="flex h-[34rem] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card">
             <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
@@ -421,17 +459,15 @@ export default function AiPage() {
                   <p className="text-xs text-muted">Hỏi đáp và thao tác bằng ngôn ngữ tự nhiên</p>
                 </div>
               </div>
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearHistory}
-                  title="Xóa lịch sử và bắt đầu cuộc trò chuyện mới"
-                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-container hover:text-ink transition-colors shadow-sm"
-                >
-                  <Icon name="refresh" className="h-3.5 w-3.5" />
-                  Đoạn chat mới
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={startNewConversation}
+                title="Bắt đầu cuộc trò chuyện mới"
+                className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-container hover:text-ink transition-colors shadow-sm"
+              >
+                <Icon name="refresh" className="h-3.5 w-3.5" />
+                Cuộc trò chuyện mới
+              </button>
             </div>
             <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
               {messages.length === 0 && (

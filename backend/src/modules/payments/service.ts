@@ -258,9 +258,10 @@ export async function createPaymentLink(context: TenantContext, invoiceId: strin
       );
     } catch (err) {
       // payOS lỗi -> Payment FAILED; chưa có link nào ở cổng thanh toán.
-      await db.payment
-        .update({ where: { id: payment.id }, data: { status: PaymentStatus.FAILED } })
-        .catch(() => {});
+      await db.payment.update({
+        where: { id: payment.id },
+        data: { status: PaymentStatus.FAILED },
+      });
       throw err;
     }
 

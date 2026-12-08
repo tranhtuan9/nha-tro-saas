@@ -26,8 +26,9 @@ export const chatSchema = z
       .min(1, 'Tin nhắn không được để trống')
       .max(AI_MAX_MESSAGE_CHARS, `Tin nhắn tối đa ${AI_MAX_MESSAGE_CHARS} ký tự`),
     history: z.array(historyEntrySchema).max(100).optional().default([]),
+    conversationId: z.string().uuid('ID cuộc trò chuyện không hợp lệ').optional(),
   })
-  .strict('Body chỉ được có message và history');
+  .strict('Body chỉ được có message, history và conversationId');
 
 export const proposalIdParamSchema = z.object({
   id: z.string().uuid('ID đề xuất không hợp lệ'),
@@ -39,6 +40,16 @@ export const proposalListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const conversationIdParamSchema = z.object({
+  id: z.string().uuid('ID cuộc trò chuyện không hợp lệ'),
+});
+
+export const conversationListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export type ChatInput = z.infer<typeof chatSchema>;
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;
 export type ProposalListQuery = z.infer<typeof proposalListQuerySchema>;
+export type ConversationListQuery = z.infer<typeof conversationListQuerySchema>;

@@ -188,3 +188,46 @@ export async function deactivateProperty(context: TenantContext, propertyId: str
     return serializeProperty(updated);
   });
 }
+
+export async function activateProperty(context: TenantContext, propertyId: string) {
+  const db = getTenantDb(context);
+
+  return db.tenantTransaction(async (tx) => {
+    const property = await tx.property.findUnique({
+      where: { id: propertyId },
+      select: propertySelect,
+    });
+    if (!property) throw ApiError.notFound('PROPERTY_NOT_FOUND', 'Không tìm thấy nhà trọ');
+
+    if (property.isActive) return serializeProperty(property);
+
+    await lockTenantRow(tx, context.tenantId);
+
+    const tenant = await tx.tenant.findUnique({
+      where: { id: context.tenantId },
+      include: { plan: true },
+    });
+    if (!tenant) throw ApiError.notFound('TENANT_NOT_FOUND', 'Không tìm thấy nhà trọ');
+    if (!tenant.plan) {
+      throw ApiError.notFound('PLAN_NOT_FOUND', 'Không tìm thấy gói dịch vụ của nhà trọ');
+    }
+
+    const activeCount = await tx.property.count({
+      where: { tenantId: context.tenantId, isActive: true },
+    });
+    if (activeCount >= tenant.plan.maxProperties) {
+      throw ApiError.forbidden(
+        'PLAN_LIMIT_REACHED',
+        `Bạn đã đạt giới hạn tối đa số nhà trọ (${tenant.plan.maxProperties}) của gói ${tenant.plan.name}. Vui lòng nâng cấp gói để kích hoạt lại.`
+      );
+    }
+
+    const updated = await tx.property.update({
+      where: { id: propertyId },
+      data: { isActive: true },
+      select: propertySelect,
+    });
+
+    return serializeProperty(updated);
+  });
+}

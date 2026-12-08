@@ -354,7 +354,7 @@ describe('Module Thanh toán (UC31, UC32) — /api/payments', () => {
   });
 
   describe('Phân quyền', () => {
-    it('LANDLORD POST/POST cancel/sync -> 403; ADMIN -> 403', async () => {
+    it('LANDLORD POST/cancel/sync -> 403; ADMIN mọi route -> 403', async () => {
       const body = { invoiceId: roomA1.contractId };
       expect((await postPayment(landlordAToken, body)).status).toBe(403);
       expect(
@@ -369,6 +369,19 @@ describe('Module Thanh toán (UC31, UC32) — /api/payments', () => {
           .set('Authorization', `Bearer ${landlordAToken}`)
           .send({})
       ).toHaveProperty('status', 403);
+
+      const adminRes = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: process.env.SEED_ADMIN_EMAIL || 'admin@example.com',
+          password: process.env.SEED_ADMIN_PASSWORD || 'change_me',
+        });
+      const adminToken = adminRes.body.data.token as string;
+      expect((await postPayment(adminToken, body)).status).toBe(403);
+      expect((await request(app).get('/api/payments').set('Authorization', `Bearer ${adminToken}`)).status).toBe(403);
+      expect(
+        (await request(app).get('/api/payments/00000000-0000-0000-0000-000000000000').set('Authorization', `Bearer ${adminToken}`)).status
+      ).toBe(403);
     });
 
     it('Thiếu token -> 401', async () => {

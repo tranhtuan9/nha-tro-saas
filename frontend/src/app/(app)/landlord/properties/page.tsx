@@ -404,6 +404,9 @@ export default function PropertiesPage() {
   const [deactivateTarget, setDeactivateTarget] = useState<Property | null>(null);
   const [deactivateBusy, setDeactivateBusy] = useState(false);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [activateTarget, setActivateTarget] = useState<Property | null>(null);
+  const [activateBusy, setActivateBusy] = useState(false);
+  const [activateError, setActivateError] = useState<string | null>(null);
   const [statusTarget, setStatusTarget] = useState<
     { room: Room; next: "AVAILABLE" | "MAINTENANCE" } | null
   >(null);
@@ -451,6 +454,22 @@ export default function PropertiesPage() {
       setDeactivateError(getApiErrorMessage(err));
     } finally {
       setDeactivateBusy(false);
+    }
+  }
+
+  async function confirmActivate() {
+    if (!activateTarget) return;
+    setActivateBusy(true);
+    setActivateError(null);
+    try {
+      await api.patch(`/properties/${activateTarget.id}/activate`);
+      notifyApp({ tone: "success", message: `Đã kích hoạt lại nhà trọ "${activateTarget.name}"` });
+      setActivateTarget(null);
+      await refreshAll();
+    } catch (err) {
+      setActivateError(getApiErrorMessage(err));
+    } finally {
+      setActivateBusy(false);
     }
   }
 
@@ -548,6 +567,18 @@ export default function PropertiesPage() {
               }}
             >
               Ẩn
+            </ActionButton>
+          )}
+          {!property.isActive && (
+            <ActionButton
+              tone="primary"
+              icon={<Icon name="check" className="h-3.5 w-3.5" />}
+              onClick={() => {
+                setActivateError(null);
+                setActivateTarget(property);
+              }}
+            >
+              Kích hoạt lại
             </ActionButton>
           )}
         </RowActions>
@@ -854,11 +885,33 @@ export default function PropertiesPage() {
           <>
             <p>
               Nhà trọ <span className="font-semibold">{deactivateTarget?.name}</span> sẽ không nhận
-              thêm phòng hay hợp đồng mới. Hành động này không thể hoàn tác.
+              thêm phòng hay hợp đồng mới. Bạn có thể kích hoạt lại nhà trọ này sau.
             </p>
             {deactivateError && (
               <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-text">
                 {deactivateError}
+              </p>
+            )}
+          </>
+        }
+      />
+
+      <ConfirmDialog
+        open={activateTarget !== null}
+        title="Kích hoạt lại nhà trọ"
+        confirmLabel="Kích hoạt lại"
+        loading={activateBusy}
+        onCancel={() => setActivateTarget(null)}
+        onConfirm={() => void confirmActivate()}
+        message={
+          <>
+            <p>
+              Nhà trọ <span className="font-semibold">{activateTarget?.name}</span> sẽ hoạt động lại
+              và có thể nhận thêm phòng, hợp đồng mới.
+            </p>
+            {activateError && (
+              <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-text">
+                {activateError}
               </p>
             )}
           </>

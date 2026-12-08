@@ -428,6 +428,39 @@ describe('Webhook payOS — POST /api/webhooks/payos', () => {
   });
 
   describe('Webhook báo thất bại (success=false)', () => {
+    it('success bị đảo nhưng dữ liệu đã ký báo mã lỗi -> vẫn FAILED', async () => {
+      const invoiceId = await seedInvoice(1350000);
+      const orderCode = nextOrderCode();
+      const paymentId = await seedPayment(invoiceId, orderCode);
+
+      const data = { ...webhookData(orderCode, 1350000), code: '01', desc: 'failed' };
+      const res = await postWebhook(signedBody(data, { success: true }));
+      expect(res.status).toBe(200);
+
+      const payment = await prismaSystem.payment.findUniqueOrThrow({ where: { id: paymentId } });
+      expect(payment.status).toBe(PaymentStatus.FAILED);
+      const invoice = await prismaSystem.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe(InvoiceStatus.UNPAID);
+    });
+
+    it('Webhook đồng thời cho cùng orderCode -> idempotent, không ghi trùng thông báo', async () => {
+      const invoiceId = await seedInvoice(1450000);
+      const orderCode = nextOrderCode();
+      const paymentId = await seedPayment(invoiceId, orderCode);
+      const body = signedBody(webhookData(orderCode, 1450000));
+
+      const [first, second] = await Promise.all([postWebhook(body), postWebhook(body)]);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+
+      const payment = await prismaSystem.payment.findUniqueOrThrow({ where: { id: paymentId } });
+      expect(payment.status).toBe(PaymentStatus.PAID);
+      const notices = await prismaSystem.notification.count({
+        where: { tenantId, type: 'PAYMENT_SUCCESS', entityId: invoiceId },
+      });
+      expect(notices).toBe(2);
+    });
+
     it('Payment PENDING -> FAILED; hóa đơn giữ nguyên', async () => {
       const invoiceId = await seedInvoice(1250000);
       const orderCode = nextOrderCode();

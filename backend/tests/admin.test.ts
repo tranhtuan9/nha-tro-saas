@@ -204,6 +204,8 @@ describe('Kiểm thử Module Admin (UC04, UC05, UC06, UC07)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe(UserStatus.LOCKED);
+      expect(res.body.data.passwordHash).toBeUndefined();
+      expect(res.body.data.nationalId).toBeUndefined();
     });
 
     it('Token cũ của user bị khóa bị từ chối ngay', async () => {
@@ -221,6 +223,8 @@ describe('Kiểm thử Module Admin (UC04, UC05, UC06, UC07)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe(UserStatus.ACTIVE);
+      expect(res.body.data.passwordHash).toBeUndefined();
+      expect(res.body.data.nationalId).toBeUndefined();
     });
 
     it('Admin không thể khóa chính mình', async () => {
@@ -238,9 +242,30 @@ describe('Kiểm thử Module Admin (UC04, UC05, UC06, UC07)', () => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).toBe(200);
-      const user = res.body.data.data[0];
-      expect(user.passwordHash).toBeUndefined();
-      expect(user.nationalId).toBeUndefined();
+      expect(
+        res.body.data.data.every(
+          (user: any) => user.passwordHash === undefined && user.nationalId === undefined
+        )
+      ).toBe(true);
+    });
+
+    it('Hồ sơ và đăng nhập của Admin không trả nationalId/passwordHash', async () => {
+      const profile = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(profile.status).toBe(200);
+      expect(profile.body.data.passwordHash).toBeUndefined();
+      expect(profile.body.data.nationalId).toBeUndefined();
+
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: process.env.SEED_ADMIN_EMAIL || 'admin@example.com',
+          password: process.env.SEED_ADMIN_PASSWORD || 'change_me',
+        });
+      expect(login.status).toBe(200);
+      expect(login.body.data.user.passwordHash).toBeUndefined();
+      expect(login.body.data.user.nationalId).toBeUndefined();
     });
   });
 

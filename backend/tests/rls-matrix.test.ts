@@ -17,6 +17,7 @@ type Db = ReturnType<typeof getTenantDb>;
 interface TableCase {
   table: string;
   delegate: string;
+  renterSeesOwn?: boolean;
   rows: () => { ownId: string; otherId: string; landlordCount: number };
   b: () => { renterOwnId: string; landlordCount: number };
   insertOutside: (db: Db) => Promise<unknown>;
@@ -28,7 +29,7 @@ function modelDelegate(db: Db, name: string) {
   return (db as any)[name];
 }
 
-describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật, app_user)', () => {
+describe('RLS matrix: 13 bảng có renter_restrictive_policy (PostgreSQL thật, app_user)', () => {
   const ts = Date.now();
   const month1 = new Date(Date.UTC(2025, 0, 1));
   const month2 = new Date(Date.UTC(2025, 1, 1));
@@ -65,6 +66,10 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
   let support2Id: string;
   let notif1Id: string;
   let notif2Id: string;
+  let conversationA1Id: string;
+  let conversationA2Id: string;
+  let messageA1Id: string;
+  let messageA2Id: string;
 
   // Dữ liệu Tenant B (để kiểm chứng cách ly Tenant: B không thấy A)
   let renterB1Id: string;
@@ -78,6 +83,8 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
   let paymentB1Id: string;
   let supportB1Id: string;
   let notifB1Id: string;
+  let conversationB1Id: string;
+  let messageB1Id: string;
 
   const dbA1 = () => getTenantDb({ tenantId: tenantAId, userId: renterA1Id, role: 'RENTER' });
   const dbLandlordA = () => getTenantDb({ tenantId: tenantAId, userId: landlordAId, role: 'LANDLORD' });
@@ -435,6 +442,34 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
     });
     notif2Id = notif2.id;
 
+    const conversationA1 = await prismaSystem.aiConversation.create({
+      data: { tenantId: tenantAId, userId: renterA1Id, title: 'Hội thoại Matrix A1' },
+    });
+    conversationA1Id = conversationA1.id;
+    const conversationA2 = await prismaSystem.aiConversation.create({
+      data: { tenantId: tenantAId, userId: renterA2Id, title: 'Hội thoại Matrix A2' },
+    });
+    conversationA2Id = conversationA2.id;
+
+    const messageA1 = await prismaSystem.aiMessage.create({
+      data: {
+        tenantId: tenantAId,
+        conversationId: conversationA1Id,
+        role: 'user',
+        content: 'Câu hỏi Matrix A1',
+      },
+    });
+    messageA1Id = messageA1.id;
+    const messageA2 = await prismaSystem.aiMessage.create({
+      data: {
+        tenantId: tenantAId,
+        conversationId: conversationA2Id,
+        role: 'assistant',
+        content: 'Câu trả lời Matrix A2',
+      },
+    });
+    messageA2Id = messageA2.id;
+
     // ---------- Tenant B: mỗi bảng 1 dòng để kiểm chứng cách ly Tenant ----------
     const renterB1 = await prismaSystem.user.create({
       data: {
@@ -577,6 +612,20 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
       },
     });
     notifB1Id = notifB1.id;
+
+    const conversationB1 = await prismaSystem.aiConversation.create({
+      data: { tenantId: tenantBId, userId: renterB1Id, title: 'Hội thoại Matrix B1' },
+    });
+    conversationB1Id = conversationB1.id;
+    const messageB1 = await prismaSystem.aiMessage.create({
+      data: {
+        tenantId: tenantBId,
+        conversationId: conversationB1Id,
+        role: 'user',
+        content: 'Câu hỏi Matrix B1',
+      },
+    });
+    messageB1Id = messageB1.id;
   });
 
   afterAll(async () => {
@@ -590,6 +639,8 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
       await prismaSystem.room.deleteMany({ where: { tenantId } });
       await prismaSystem.property.deleteMany({ where: { tenantId } });
       await prismaSystem.notification.deleteMany({ where: { tenantId } });
+      await prismaSystem.aiMessage.deleteMany({ where: { tenantId } });
+      await prismaSystem.aiConversation.deleteMany({ where: { tenantId } });
       await prismaSystem.supportRequest.deleteMany({ where: { tenantId } });
       await prismaSystem.auditLog.deleteMany({ where: { tenantId } });
       await prismaSystem.user.deleteMany({ where: { tenantId } });
@@ -818,16 +869,55 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
       updateOther: (db, id) => db.notification.update({ where: { id }, data: { isRead: true } }),
       deleteOther: (db, id) => db.notification.delete({ where: { id } }),
     },
+    {
+      table: 'ai_conversations',
+      delegate: 'aiConversation',
+      renterSeesOwn: false,
+      rows: () => ({ ownId: conversationA1Id, otherId: conversationA2Id, landlordCount: 2 }),
+      b: () => ({ renterOwnId: conversationB1Id, landlordCount: 1 }),
+      insertOutside: (db) =>
+        db.aiConversation.create({
+          data: { tenantId: tenantAId, userId: renterA2Id, title: 'Hội thoại gian lận' },
+        }),
+      updateOther: (db, id) =>
+        db.aiConversation.update({ where: { id }, data: { title: 'Hội thoại bị sửa' } }),
+      deleteOther: (db, id) => db.aiConversation.delete({ where: { id } }),
+    },
+    {
+      table: 'ai_messages',
+      delegate: 'aiMessage',
+      renterSeesOwn: false,
+      rows: () => ({ ownId: messageA1Id, otherId: messageA2Id, landlordCount: 2 }),
+      b: () => ({ renterOwnId: messageB1Id, landlordCount: 1 }),
+      insertOutside: (db) =>
+        db.aiMessage.create({
+          data: {
+            tenantId: tenantAId,
+            conversationId: conversationA2Id,
+            role: 'user',
+            content: 'Tin nhắn gian lận',
+          },
+        }),
+      updateOther: (db, id) =>
+        db.aiMessage.update({ where: { id }, data: { content: 'Tin nhắn bị sửa' } }),
+      deleteOther: (db, id) => db.aiMessage.delete({ where: { id } }),
+    },
   ];
 
   describe.each(cases)(
     'Bảng $table',
-    ({ delegate: delegateName, rows, b, insertOutside, updateOther, deleteOther }) => {
+    ({ delegate: delegateName, renterSeesOwn = true, rows, b, insertOutside, updateOther, deleteOther }) => {
       it('Renter A1 SELECT: thấy đúng dòng của mình, không thấy dòng của A2', async () => {
         const { ownId, otherId } = rows();
         const delegate = modelDelegate(dbA1(), delegateName);
 
         const own = await delegate.findUnique({ where: { id: ownId } });
+        if (!renterSeesOwn) {
+          expect(own).toBeNull();
+          expect(await delegate.findUnique({ where: { id: otherId } })).toBeNull();
+          expect(await delegate.findMany()).toEqual([]);
+          return;
+        }
         expect(own).not.toBeNull();
         expect(own.id).toBe(ownId);
 
@@ -868,6 +958,11 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
         const seenA = await delegate.findUnique({ where: { id: aOwnId } });
         expect(seenA).toBeNull();
 
+        if (!renterSeesOwn) {
+          expect(await delegate.findMany()).toEqual([]);
+          return;
+        }
+
         const all = await delegate.findMany();
         const ids = all.map((r: { id: string }) => r.id);
         expect(ids).not.toContain(aOwnId);
@@ -890,7 +985,7 @@ describe('RLS matrix: 11 bảng có renter_restrictive_policy (PostgreSQL thật
     }
   );
 
-  it('Tổng số bảng được kiểm chứng = 11', () => {
-    expect(cases.length).toBe(11);
+  it('Tổng số bảng được kiểm chứng = 13', () => {
+    expect(cases.length).toBe(13);
   });
 });

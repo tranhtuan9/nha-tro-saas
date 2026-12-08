@@ -14,5 +14,6 @@ router.post('/', requireActiveSubscription, propertyController.create);
 router.get('/:id', propertyController.getById);
 router.patch('/:id', propertyController.update);
 router.patch('/:id/deactivate', propertyController.deactivate);
+router.patch('/:id/activate', propertyController.activate);
 
 export default router;

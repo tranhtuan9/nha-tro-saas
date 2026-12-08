@@ -54,3 +54,10 @@ export const deactivate = asyncHandler(async (req: Request, res: Response) => {
   const property = await propertyService.deactivateProperty(context, id);
   res.status(200).json({ message: 'Ẩn nhà trọ thành công', data: property });
 });
+
+export const activate = asyncHandler(async (req: Request, res: Response) => {
+  const context = getContext(req);
+  const { id } = propertyIdParamSchema.parse(req.params);
+  const property = await propertyService.activateProperty(context, id);
+  res.status(200).json({ message: 'Kích hoạt lại nhà trọ thành công', data: property });
+});

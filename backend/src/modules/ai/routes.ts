@@ -25,6 +25,9 @@ router.use(authenticateJwt);
 
 router.post('/chat', requireRole(UserRole.LANDLORD), chatLimiter, aiController.chat);
 
+router.get('/conversations', requireRole(UserRole.LANDLORD), aiController.listConversations);
+router.get('/conversations/:id', requireRole(UserRole.LANDLORD), aiController.getConversationDetail);
+
 // Xác nhận/từ chối KHÔNG dùng requireActiveSubscription: service tự kiểm hạn gói theo loại hành động.
 router.get('/proposals', requireRole(UserRole.LANDLORD), aiController.listProposals);
 router.post('/proposals/:id/confirm', requireRole(UserRole.LANDLORD), aiController.confirmProposal);

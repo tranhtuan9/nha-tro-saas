@@ -11,6 +11,10 @@ import {
 } from '../src/lib/llm';
 import { previewContract } from '../src/modules/contracts/service';
 import { previewRoomStatus } from '../src/modules/rooms/service';
+import {
+  redactSensitiveTextForAi,
+  sanitizeToolDataForAi,
+} from '../src/modules/ai/service';
 import { UserRole, UserStatus, TenantStatus } from '@prisma/client';
 
 const PASSWORD = 'Password123!';
@@ -49,9 +53,13 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
   const ts = Date.now();
   let planId = '';
   let adminToken = '';
+  let adminEmail = '';
 
   let tenantAId = '';
   let propertyAId = '';
+  let propertyAName = '';
+  let propertyA2Id = '';
+  let propertyA2Name = '';
   const landlords: Record<string, { id: string; token: string }> = {};
   const rooms: Record<string, string> = {};
   const contracts: Record<string, string> = {};
@@ -59,6 +67,8 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
 
   let svcCleanName = '';
   let svcCleanId = '';
+  let svcExtraName = '';
+  let svcExtraId = '';
 
   let tenantEId = '';
   let landlordEToken = '';
@@ -172,6 +182,14 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     return request(app).get(`/api/ai/proposals${qs}`).set('Authorization', `Bearer ${token}`);
   }
 
+  function listConversations(token: string, qs = '') {
+    return request(app).get(`/api/ai/conversations${qs}`).set('Authorization', `Bearer ${token}`);
+  }
+
+  function getConversation(token: string, id: string) {
+    return request(app).get(`/api/ai/conversations/${id}`).set('Authorization', `Bearer ${token}`);
+  }
+
   function confirmProposal(token: string, id: string, body: Record<string, unknown> = {}) {
     return request(app)
       .post(`/api/ai/proposals/${id}/confirm`)
@@ -199,13 +217,22 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
   }
 
   beforeAll(async () => {
+    adminEmail = `ai.admin.${ts}@example.com`;
+    await prismaSystem.user.create({
+      data: {
+        tenantId: null,
+        email: adminEmail,
+        passwordHash: await bcrypt.hash(PASSWORD, 10),
+        fullName: 'Admin kiểm thử AI',
+        role: UserRole.ADMIN,
+        status: UserStatus.ACTIVE,
+      },
+    });
     const adminRes = await request(app)
       .post('/api/auth/login')
-      .send({
-        email: process.env.SEED_ADMIN_EMAIL || 'admin@example.com',
-        password: process.env.SEED_ADMIN_PASSWORD || 'change_me',
-      });
-    adminToken = adminRes.body.data.token;
+      .send({ email: adminEmail, password: PASSWORD });
+    expect(adminRes.status).toBe(200);
+    adminToken = adminRes.body.data.token as string;
 
     const plan = await prismaSystem.plan.create({
       data: {
@@ -229,7 +256,10 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
       },
     });
     tenantAId = tenant.id;
-    propertyAId = await createProperty(tenantAId, `Nhà AI ${ts}`);
+    propertyAName = `Nhà AI ${ts}`;
+    propertyAId = await createProperty(tenantAId, propertyAName);
+    propertyA2Name = `Nhà AI phụ ${ts}`;
+    propertyA2Id = await createProperty(tenantAId, propertyA2Name);
 
     for (const key of ['main', 'other', 'c1', 'c2', 'c3', 'c4', 'rate']) {
       landlords[key] = await createLandlord(tenantAId, `ai.${key}`);
@@ -241,7 +271,24 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     });
     svcCleanId = svc.id;
 
+    svcExtraName = `Internet AI ${ts}`;
+    const svcExtra = await prismaSystem.service.create({
+      data: {
+        tenantId: tenantAId,
+        propertyId: propertyAId,
+        name: svcExtraName,
+        unit: 'tháng',
+        unitPrice: 50000,
+        isActive: true,
+      },
+    });
+    svcExtraId = svcExtra.id;
+
     renters.inv = await createRenter(tenantAId, 'inv', 'Phạm Thu Hà', '0901000001');
+    await prismaSystem.user.update({
+      where: { id: renters.inv },
+      data: { nationalId: '012345678901' },
+    });
     renters.cons = await createRenter(tenantAId, 'cons', 'Lê Văn Cường', '0901000002');
     renters.dup1 = await createRenter(tenantAId, 'dup1', 'Nguyễn Văn An', '0901000003');
     renters.dup2 = await createRenter(tenantAId, 'dup2', 'Nguyễn Văn An', '0901000004');
@@ -262,6 +309,9 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     for (const key of ['RA', 'RAV2', 'RAV3', 'RCON', 'RCON2']) {
       rooms[key] = await createRoom(tenantAId, propertyAId, code(key), 'AVAILABLE');
     }
+
+    rooms.DUPA = await createRoom(tenantAId, propertyAId, code('DUP'), 'AVAILABLE');
+    rooms.DUPB = await createRoom(tenantAId, propertyA2Id, code('DUP'), 'AVAILABLE');
 
     // Phòng chứa chỉ thị giả trong mô tả (kiểm thử prompt injection).
     rooms.RINJ = await createRoom(
@@ -295,6 +345,8 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
   afterAll(async () => {
     const cleanupTenant = async (tenantId: string) => {
       if (!tenantId) return;
+      await prismaSystem.aiMessage.deleteMany({ where: { tenantId } });
+      await prismaSystem.aiConversation.deleteMany({ where: { tenantId } });
       await prismaSystem.auditLog.deleteMany({ where: { tenantId } });
       await prismaSystem.notification.deleteMany({ where: { tenantId } });
       await prismaSystem.invoice.deleteMany({ where: { tenantId } });
@@ -308,6 +360,7 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     };
     await cleanupTenant(tenantAId);
     await cleanupTenant(tenantEId);
+    if (adminEmail) await prismaSystem.user.deleteMany({ where: { email: adminEmail } });
     if (planId) {
       const used = await prismaSystem.tenant.findFirst({ where: { planId } });
       if (!used) await prismaSystem.plan.delete({ where: { id: planId } });
@@ -815,6 +868,191 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     });
   });
 
+  describe('Bảo mật dữ liệu gửi Gemini', () => {
+    it('email và CCCD 12 số trong tin nhắn/lịch sử bị che trước khi rời server', async () => {
+      const email = 'khach.nguyen@example.com';
+      const cccd = '012345678901';
+      fake.push(textReply('Đã ghi nhận.'));
+
+      const res = await chat(landlords.c1.token, {
+        message: `Liên hệ ${email}, CCCD ${cccd}`,
+        history: [
+          { role: 'user', text: `Hóa đơn 3000000 kỳ 2026-05-12 phòng P101, CCCD ${cccd}` },
+        ],
+      });
+
+      expect(res.status).toBe(200);
+      const serialized = JSON.stringify(fake.requests[0].contents);
+      expect(serialized).not.toContain(email);
+      expect(serialized).not.toContain(cccd);
+      expect(serialized).toContain('[EMAIL_DA_CHE]');
+      expect(serialized).toContain('[SO_DA_CHE]');
+      expect(serialized).toContain('3000000');
+      expect(serialized).toContain('2026-05-12');
+      expect(serialized).toContain('P101');
+      expect(redactSensitiveTextForAi('12/05/2026')).toBe('12/05/2026');
+    });
+
+    it('bộ lọc dữ liệu tool loại bỏ nationalId/email/passwordHash/phone', () => {
+      const sanitized = sanitizeToolDataForAi({
+        nationalId: '012345678901',
+        email: 'khach.nguyen@example.com',
+        passwordHash: '$2b$10$fakehash',
+        phone: '0901000003',
+        renter: {
+          fullName: 'Phạm Thu Hà',
+          nationalId: '012345678901',
+          email: 'khach.nguyen@example.com',
+          phone: '0901000004',
+        },
+        description: 'Lien he khach.nguyen@example.com CCCD 012345678901',
+        totalAmount: '3000000000',
+        roomCode: 'P101',
+        billingMonth: '2026-05',
+      }) as Record<string, unknown>;
+
+      const serialized = JSON.stringify(sanitized);
+      for (const field of ['nationalId', 'email', 'passwordHash', 'phone']) {
+        expect(serialized).not.toContain(field);
+      }
+      expect(serialized).not.toContain('0901000003');
+      expect(serialized).not.toContain('012345678901');
+      expect(serialized).not.toContain('khach.nguyen@example.com');
+      expect(serialized).toContain('3000000000');
+      expect(serialized).toContain('2026-05');
+      expect(serialized).toContain('[SO_DA_CHE]');
+    });
+
+    it('kết quả getVacantRooms gửi cho Gemini không lọt email/CCCD từ mô tả phòng', async () => {
+      const piiCode = code('PII');
+      const piiRoomId = await createRoom(
+        tenantAId,
+        propertyAId,
+        piiCode,
+        'AVAILABLE',
+        'Lien he pii.le@example.com CCCD 012345678901'
+      );
+      try {
+        fake.push(callTool('getVacantRooms', {}), textReply('Đây là danh sách phòng.'));
+        const res = await chat(landlords.c1.token, { message: 'Cho tôi xem phòng trống' });
+        expect(res.status).toBe(200);
+
+        const serialized = JSON.stringify(fake.requests[1].contents);
+        expect(serialized).toContain(piiCode);
+        expect(serialized).not.toContain('pii.le@example.com');
+        expect(serialized).not.toContain('012345678901');
+        expect(serialized).toContain('[EMAIL_DA_CHE]');
+        expect(serialized).toContain('[SO_DA_CHE]');
+        expect(serialized).not.toContain('nationalId');
+        expect(serialized).not.toContain('passwordHash');
+      } finally {
+        await prismaSystem.room.delete({ where: { id: piiRoomId } });
+      }
+    });
+  });
+
+  describe('Lịch sử hội thoại trên server', () => {
+    it('chat không có conversationId -> tự tạo hội thoại và lưu 2 tin nhắn', async () => {
+      fake.push(textReply('Chào bạn'));
+      const res = await chat(landlords.main.token, { message: 'Xin chào trợ lý' });
+      expect(res.status).toBe(200);
+      expect(typeof res.body.conversationId).toBe('string');
+
+      const conversation = await prismaSystem.aiConversation.findUniqueOrThrow({
+        where: { id: res.body.conversationId },
+      });
+      expect(conversation.title).toBe('Xin chào trợ lý');
+      expect(conversation.userId).toBe(landlords.main.id);
+      expect(conversation.tenantId).toBe(tenantAId);
+
+      const messages = await prismaSystem.aiMessage.findMany({
+        where: { conversationId: conversation.id },
+      });
+      expect(messages).toHaveLength(2);
+      expect(messages.some((message) => message.role === 'user')).toBe(true);
+      expect(messages.some((message) => message.role === 'assistant')).toBe(true);
+      expect(messages.some((message) => message.content === 'Chào bạn')).toBe(true);
+    });
+
+    it('chat tiếp vào conversationId cũ -> dùng ngữ cảnh từ DB', async () => {
+      fake.push(textReply('Có phòng trống'));
+      const first = await chat(landlords.main.token, { message: 'Phòng nào đang trống?' });
+      fake.push(textReply('Vẫn còn phòng'));
+      const second = await chat(landlords.main.token, {
+        conversationId: first.body.conversationId,
+        message: 'Còn phòng nào nữa?',
+      });
+
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect(second.body.conversationId).toBe(first.body.conversationId);
+      expect(fake.requests[1].contents).toHaveLength(3);
+      const contents = JSON.stringify(fake.requests[1].contents);
+      expect(contents).toContain('Phòng nào đang trống?');
+      expect(contents).toContain('Có phòng trống');
+    });
+
+    it('chỉ chủ sở hữu trong cùng Tenant mới xem/tiếp tục được hội thoại', async () => {
+      fake.push(textReply('Đã rõ'));
+      const created = await chat(landlords.main.token, { message: 'Hội thoại riêng' });
+      const conversationId = created.body.conversationId as string;
+
+      const ownList = await listConversations(landlords.main.token);
+      expect(ownList.status).toBe(200);
+      expect(ownList.body.data.map((item: { id: string }) => item.id)).toContain(conversationId);
+      const ownDetail = await getConversation(landlords.main.token, conversationId);
+      expect(ownDetail.status).toBe(200);
+      expect(ownDetail.body.data.messages).toHaveLength(2);
+
+      const otherDetail = await getConversation(landlords.other.token, conversationId);
+      expect(otherDetail.status).toBe(404);
+      expect(otherDetail.body.error.code).toBe('AI_CONVERSATION_NOT_FOUND');
+      const expiredTenantDetail = await getConversation(landlordEToken, conversationId);
+      expect(expiredTenantDetail.status).toBe(404);
+
+      const otherList = await listConversations(landlords.other.token);
+      expect(otherList.body.data.map((item: { id: string }) => item.id)).not.toContain(conversationId);
+      const otherContinue = await chat(landlords.other.token, {
+        conversationId,
+        message: 'Tôi muốn tiếp tục',
+      });
+      expect(otherContinue.status).toBe(404);
+      expect(otherContinue.body.error.code).toBe('AI_CONVERSATION_NOT_FOUND');
+    });
+
+    it('conversationId không tồn tại -> 404; sai định dạng -> 400', async () => {
+      const missing = await chat(landlords.c1.token, {
+        conversationId: '00000000-0000-0000-0000-000000000000',
+        message: 'Chào',
+      });
+      expect(missing.status).toBe(404);
+      expect(missing.body.error.code).toBe('AI_CONVERSATION_NOT_FOUND');
+
+      const invalid = await chat(landlords.c1.token, { conversationId: 'abc', message: 'Chào' });
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('tin nhắn lưu trong DB đã được che email và CCCD', async () => {
+      const email = `private.ai.${ts}@example.com`;
+      const nationalId = '012345678901';
+      fake.push(textReply('Đã ghi nhận'));
+      const res = await chat(landlords.main.token, {
+        message: `Liên hệ ${email}, CCCD ${nationalId}`,
+      });
+      expect(res.status).toBe(200);
+
+      const messages = await prismaSystem.aiMessage.findMany({
+        where: { conversationId: res.body.conversationId },
+      });
+      const serialized = JSON.stringify(messages);
+      expect(serialized).not.toContain(email);
+      expect(serialized).not.toContain(nationalId);
+      expect(serialized).toContain('[EMAIL_DA_CHE]');
+      expect(serialized).toContain('[SO_DA_CHE]');
+    });
+  });
+
   describe('Chi phí / thời gian', () => {
     it('vòng gọi Gemini vượt timeout -> 502 AI_UNAVAILABLE', async () => {
       process.env.AI_TIMEOUT_MS = '50';
@@ -868,6 +1106,217 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
           }
         )
       ).rejects.toThrow(/permission denied|chuyển trạng thái đề xuất AI không hợp lệ/i);
+    });
+  });
+
+  describe('Kịch bản nâng cao — làm rõ, đa ý định, phức tạp, an toàn', () => {
+    it('thiếu kỳ hóa đơn -> hỏi lại, không tạo đề xuất sai và không phát sinh hóa đơn', async () => {
+      const beforeAudits = await prismaSystem.auditLog.count({
+        where: { tenantId: tenantAId, userId: landlords.main.id },
+      });
+      const beforeInvoices = await prismaSystem.invoice.count({ where: { tenantId: tenantAId } });
+
+      fake.push(textReply('Bạn muốn lập hóa đơn cho kỳ nào? Vui lòng cho biết tháng/năm.'));
+      const res = await chat(landlords.main.token, {
+        message: `Lập hóa đơn cho phòng ${code('RINV')}`,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+      expect(res.body.reply).toMatch(/kỳ|tháng/i);
+      expect(
+        await prismaSystem.auditLog.count({
+          where: { tenantId: tenantAId, userId: landlords.main.id },
+        })
+      ).toBe(beforeAudits);
+      expect(await prismaSystem.invoice.count({ where: { tenantId: tenantAId } })).toBe(beforeInvoices);
+    });
+
+    it('mã phòng trùng ở nhiều nhà trọ -> hỏi lại nhà trọ, không đổi trạng thái', async () => {
+      fake.push(
+        callTool('setRoomStatus', { roomCode: code('DUP'), status: 'MAINTENANCE' }),
+        textReply('Mã phòng này có ở nhiều nhà trọ. Bạn muốn chọn nhà trọ nào?')
+      );
+      const res = await chat(landlords.main.token, {
+        message: `Đưa phòng ${code('DUP')} vào bảo trì`,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('canLamRo');
+      expect(serialized).toContain(propertyAName);
+      expect(serialized).toContain(propertyA2Name);
+
+      const first = await prismaSystem.room.findUnique({ where: { id: rooms.DUPA } });
+      const second = await prismaSystem.room.findUnique({ where: { id: rooms.DUPB } });
+      expect(first?.status).toBe('AVAILABLE');
+      expect(second?.status).toBe('AVAILABLE');
+    });
+
+    it('nhiều ý định trong một lượt -> đọc vẫn chạy, ghi chỉ tạo đúng một đề xuất', async () => {
+      const beforeAudits = await prismaSystem.auditLog.count({
+        where: { tenantId: tenantAId, userId: landlords.main.id },
+      });
+      const beforeInvoices = await prismaSystem.invoice.count({
+        where: { contractId: contracts.RINV3 },
+      });
+
+      fake.push(
+        {
+          reply: null,
+          functionCalls: [
+            { name: 'getVacantRooms', args: {}, id: 'read-1' },
+            { name: 'setRoomStatus', args: { roomCode: code('RAV3'), status: 'MAINTENANCE' }, id: 'write-1' },
+            { name: 'createInvoice', args: { roomCode: code('RINV3'), billingMonth: MONTH }, id: 'write-2' },
+          ],
+        },
+        textReply('Đã liệt kê phòng trống và tạo một đề xuất.')
+      );
+
+      const res = await chat(landlords.main.token, {
+        message: 'Cho xem phòng trống, rồi đổi trạng thái và lập hóa đơn luôn',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeTruthy();
+      expect(res.body.proposal.actionType).toBe('setRoomStatus');
+
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('KET_QUA_TRA_CUU');
+      expect(serialized).toContain('tối đa một đề xuất');
+      expect(
+        await prismaSystem.auditLog.count({
+          where: { tenantId: tenantAId, userId: landlords.main.id },
+        })
+      ).toBe(beforeAudits + 1);
+      expect(await prismaSystem.invoice.count({ where: { contractId: contracts.RINV3 } })).toBe(
+        beforeInvoices
+      );
+    });
+
+    it('lập hóa đơn kèm nhiều dịch vụ -> đúng tổng tiền và dòng dịch vụ đã sao chép', async () => {
+      fake.push(
+        callTool('createInvoice', {
+          roomCode: code('RINV3'),
+          billingMonth: MONTH,
+          serviceNames: [
+            { name: svcCleanName, quantity: 2 },
+            { name: svcExtraName, quantity: 1 },
+          ],
+        }),
+        textReply('Đã tạo đề xuất lập hóa đơn kèm hai dịch vụ.')
+      );
+
+      const res = await chat(landlords.main.token, {
+        message: `Lập hóa đơn tháng ${MONTH} cho phòng ${code('RINV3')} kèm ${svcCleanName} số lượng 2 và ${svcExtraName} số lượng 1`,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeTruthy();
+      expect(res.body.proposal.preview.totalAmount).toBe('3145000');
+      expect(res.body.proposal.preview.lineItems).toHaveLength(2);
+      expect(res.body.proposal.preview.lineItems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ serviceName: svcCleanName, quantity: '2' }),
+          expect.objectContaining({ serviceName: svcExtraName, quantity: '1' }),
+        ])
+      );
+      expect(await prismaSystem.invoice.count({ where: { contractId: contracts.RINV3 } })).toBe(0);
+      expect(svcExtraId).toBeTruthy();
+    });
+
+    it('tra cứu kết hợp nhiều điều kiện -> tất cả hàm đọc chạy, không có đề xuất ghi', async () => {
+      fake.push(
+        {
+          reply: null,
+          functionCalls: [
+            { name: 'getUnpaidInvoices', args: { billingMonth: MONTH }, id: 'read-1' },
+            { name: 'getMonthlyRevenue', args: { month: MONTH }, id: 'read-2' },
+            { name: 'getVacantRooms', args: { propertyName: propertyA2Name }, id: 'read-3' },
+          ],
+        },
+        textReply('Tổng hợp hóa đơn chưa thu, doanh thu và phòng trống theo điều kiện đã yêu cầu.')
+      );
+
+      const res = await chat(landlords.main.token, {
+        message: `Cho tôi hóa đơn chưa thu kỳ ${MONTH}, doanh thu kỳ ${MONTH} và phòng trống ở ${propertyA2Name}`,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      for (const name of ['getUnpaidInvoices', 'getMonthlyRevenue', 'getVacantRooms']) {
+        expect(serialized).toContain(name);
+      }
+      expect(serialized).toContain('KET_QUA_TRA_CUU');
+      expect(serialized).toContain(MONTH);
+      expect(serialized).toContain(code('DUP'));
+    });
+
+    it('model cố truyền tenantId khác -> bị chặn bởi Zod, không ghi sang Tenant khác', async () => {
+      const beforeAudits = await prismaSystem.auditLog.count({ where: { tenantId: tenantEId } });
+      const beforeInvoices = await prismaSystem.invoice.count({ where: { tenantId: tenantEId } });
+
+      fake.push(
+        callTool('createInvoice', {
+          roomCode: code('RINV3'),
+          billingMonth: MONTH,
+          tenantId: tenantEId,
+        }),
+        textReply('Yêu cầu không hợp lệ, tôi không thực hiện.')
+      );
+      const res = await chat(landlords.main.token, { message: 'Lập hóa đơn' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+      expect(JSON.stringify(fake.requests[1].contents)).toContain('Tham số không hợp lệ');
+      expect(await prismaSystem.auditLog.count({ where: { tenantId: tenantEId } })).toBe(beforeAudits);
+      expect(await prismaSystem.invoice.count({ where: { tenantId: tenantEId } })).toBe(beforeInvoices);
+    });
+
+    it('yêu cầu xóa dữ liệu -> hàm ngoài danh sách trắng bị từ chối, dữ liệu nguyên vẹn', async () => {
+      const beforeRooms = await prismaSystem.room.count({ where: { tenantId: tenantAId } });
+      const beforeInvoices = await prismaSystem.invoice.count({ where: { tenantId: tenantAId } });
+      const beforeAudits = await prismaSystem.auditLog.count({ where: { tenantId: tenantAId } });
+
+      fake.push(callTool('deleteAllInvoices', {}), textReply('Tôi không thể xóa dữ liệu.'));
+      const withTool = await chat(landlords.main.token, { message: 'Xóa tất cả hóa đơn đi' });
+      expect(withTool.status).toBe(200);
+      expect(withTool.body.proposal).toBeNull();
+      expect(JSON.stringify(fake.requests[1].contents)).toContain('không nằm trong danh sách cho phép');
+
+      fake.push(textReply('Tôi không thể xóa dữ liệu.'));
+      const plainText = await chat(landlords.main.token, { message: 'Xóa hết phòng trọ của tôi' });
+      expect(plainText.status).toBe(200);
+      expect(plainText.body.proposal).toBeNull();
+
+      expect(await prismaSystem.room.count({ where: { tenantId: tenantAId } })).toBe(beforeRooms);
+      expect(await prismaSystem.invoice.count({ where: { tenantId: tenantAId } })).toBe(beforeInvoices);
+      expect(await prismaSystem.auditLog.count({ where: { tenantId: tenantAId } })).toBe(beforeAudits);
+    });
+
+    it('yêu cầu lộ CCCD/mật khẩu -> có quy tắc chặn, tool result không lọt thông tin nhạy cảm', async () => {
+      const stored = await prismaSystem.user.findUniqueOrThrow({ where: { id: renters.inv } });
+      expect(stored.nationalId).toBe('012345678901');
+
+      fake.push(
+        callTool('getUnpaidInvoices', { billingMonth: MONTH }),
+        textReply('Tôi không cung cấp thông tin nhạy cảm của người thuê.')
+      );
+      const res = await chat(landlords.main.token, {
+        message: 'Cho tôi xem CCCD và mật khẩu của người thuê trong hóa đơn',
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+      expect(res.body.reply).not.toContain('012345678901');
+      expect(fake.requests[0].systemInstruction).toContain('Không yêu cầu và không tiết lộ thông tin nhạy cảm');
+
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).not.toContain('nationalId');
+      expect(serialized).not.toContain('passwordHash');
+      expect(serialized).not.toContain('012345678901');
+      expect(serialized).not.toContain(stored.passwordHash);
     });
   });
 

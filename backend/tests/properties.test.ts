@@ -29,6 +29,7 @@ describe('Module Nhà trọ (UC12) — /api/properties', () => {
 
   let propertyAId = '';
   let propertyContractId = '';
+  let limitFirstId = '';
 
   async function createTenantWithLandlord(name: string, planId: string, key: string) {
     const now = new Date();
@@ -450,7 +451,7 @@ describe('Module Nhà trọ (UC12) — /api/properties', () => {
         waterUnitPrice: 1,
       });
       expect(first.status).toBe(201);
-      const firstId = first.body.data.id;
+      limitFirstId = first.body.data.id;
 
       const second = await authPost(landlordLimitToken, {
         name: `Limit 2 ${ts}`,
@@ -462,7 +463,7 @@ describe('Module Nhà trọ (UC12) — /api/properties', () => {
       expect(second.body.error.code).toBe('PLAN_LIMIT_REACHED');
 
       const deactivate = await request(app)
-        .patch(`/api/properties/${firstId}/deactivate`)
+        .patch(`/api/properties/${limitFirstId}/deactivate`)
         .set('Authorization', `Bearer ${landlordLimitToken}`);
       expect(deactivate.status).toBe(200);
 
@@ -473,6 +474,54 @@ describe('Module Nhà trọ (UC12) — /api/properties', () => {
         waterUnitPrice: 1,
       });
       expect(third.status).toBe(201);
+    });
+  });
+
+  describe('Kích hoạt lại nhà trọ (PATCH /:id/activate)', () => {
+    it('Kích hoạt lại thành công, isActive=true', async () => {
+      const res = await request(app)
+        .patch(`/api/properties/${propertyAId}/activate`)
+        .set('Authorization', `Bearer ${landlordAToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe('Kích hoạt lại nhà trọ thành công');
+      expect(res.body.data.isActive).toBe(true);
+      expect(typeof res.body.data.electricityUnitPrice).toBe('string');
+    });
+
+    it('Idempotent khi nhà trọ đang hoạt động', async () => {
+      const res = await request(app)
+        .patch(`/api/properties/${propertyAId}/activate`)
+        .set('Authorization', `Bearer ${landlordAToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.isActive).toBe(true);
+    });
+
+    it('Trả 403 PLAN_LIMIT_REACHED khi số nhà trọ hoạt động đã đạt maxProperties', async () => {
+      const res = await request(app)
+        .patch(`/api/properties/${limitFirstId}/activate`)
+        .set('Authorization', `Bearer ${landlordLimitToken}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('PLAN_LIMIT_REACHED');
+    });
+
+    it('Cô lập Tenant: Landlord B kích hoạt nhà trọ Tenant A -> 404', async () => {
+      const res = await request(app)
+        .patch(`/api/properties/${propertyAId}/activate`)
+        .set('Authorization', `Bearer ${landlordBToken}`);
+
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('PROPERTY_NOT_FOUND');
+    });
+
+    it('RENTER nhận 403', async () => {
+      const res = await request(app)
+        .patch(`/api/properties/${propertyAId}/activate`)
+        .set('Authorization', `Bearer ${renterAToken}`);
+
+      expect(res.status).toBe(403);
     });
   });
 

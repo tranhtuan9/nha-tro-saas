@@ -3,7 +3,13 @@ import * as aiService from './service';
 import { asyncHandler } from '../../lib/asyncHandler';
 import { ApiError } from '../../lib/ApiError';
 import { TenantContext } from '../../lib/db';
-import { chatSchema, proposalIdParamSchema, proposalListQuerySchema } from './schema';
+import {
+  chatSchema,
+  conversationIdParamSchema,
+  conversationListQuerySchema,
+  proposalIdParamSchema,
+  proposalListQuerySchema,
+} from './schema';
 
 // tenantId/userId/role CHỈ lấy từ JWT đã xác thực (req.user), không lấy từ body/query/params.
 function getContext(req: Request): TenantContext {
@@ -19,6 +25,20 @@ export const chat = asyncHandler(async (req: Request, res: Response) => {
   const input = chatSchema.parse(req.body);
   const result = await aiService.chat(context, input);
   res.status(200).json(result);
+});
+
+export const listConversations = asyncHandler(async (req: Request, res: Response) => {
+  const context = getContext(req);
+  const query = conversationListQuerySchema.parse(req.query);
+  const result = await aiService.listConversations(context, query);
+  res.status(200).json(result);
+});
+
+export const getConversationDetail = asyncHandler(async (req: Request, res: Response) => {
+  const context = getContext(req);
+  const { id } = conversationIdParamSchema.parse(req.params);
+  const result = await aiService.getConversationDetail(context, id);
+  res.status(200).json({ data: result });
 });
 
 export const listProposals = asyncHandler(async (req: Request, res: Response) => {

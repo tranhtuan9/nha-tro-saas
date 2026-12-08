@@ -139,6 +139,8 @@ model Tenant {
   notifications    Notification[]
   auditLogs        AuditLog[]
   supportRequests  SupportRequest[]
+  aiConversations  AiConversation[]
+  aiMessages       AiMessage[]
 
   @@map("tenants")
 }
@@ -163,6 +165,7 @@ model User {
   notifications       Notification[]
   auditLogs           AuditLog[]
   supportRequests     SupportRequest[]     @relation("RenterSupportRequests")
+  aiConversations     AiConversation[]
 
   @@unique([tenantId, phone], name: "uq_user_tenant_phone")
   @@unique([tenantId, nationalId], name: "uq_user_tenant_national_id")
@@ -433,4 +436,36 @@ model SupportRequest {
   @@index([renterId])
   @@index([tenantId, status])
   @@map("support_requests")
+}
+
+model AiConversation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @db.VarChar(150)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id])
+  user     User        @relation(fields: [userId], references: [id])
+  messages AiMessage[]
+
+  @@index([tenantId, userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  role           String    @db.VarChar(20)
+  content        String    @db.Text
+  proposalId     String?   @map("proposal_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id])
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, conversationId, createdAt])
+  @@map("ai_messages")
 }

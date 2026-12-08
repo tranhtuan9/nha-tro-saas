@@ -796,7 +796,7 @@ async function main(): Promise<void> {
     tenantId: binhMinh.id,
     roomId: room102.id,
     renterId: binh.id,
-    startOffset: -90,
+    startOffset: -150,
     endOffset: 5,
     monthlyRent: 3200000,
     deposit: 3200000,
@@ -972,19 +972,21 @@ async function main(): Promise<void> {
     payments: [{ status: PaymentStatus.CANCELLED }],
   });
 
-  // Hóa đơn riêng 2.000đ để test thanh toán payOS thật (đúng hạn mức tối thiểu).
-  await createInvoice({
-    contract: contractBinh,
-    property: binhProperty1,
-    monthOffset: -2,
-    issueDate: today,
-    dueDate: addDays(today, 30),
-    electricityUsage: 0,
-    waterUsage: 0,
-    services: [{ service: p1PayosTest, quantity: 1 }],
-    status: InvoiceStatus.UNPAID,
-    rentAmountOverride: 0,
-  });
+  // 3 hóa đơn riêng 2.000đ ở 3 kỳ khác nhau để test thanh toán payOS thật và demo nhiều lần.
+  for (const offset of [-2, -3, -4]) {
+    await createInvoice({
+      contract: contractBinh,
+      property: binhProperty1,
+      monthOffset: offset,
+      issueDate: today,
+      dueDate: addDays(today, 30),
+      electricityUsage: 0,
+      waterUsage: 0,
+      services: [{ service: p1PayosTest, quantity: 1 }],
+      status: InvoiceStatus.UNPAID,
+      rentAmountOverride: 0,
+    });
+  }
 
   await createInvoice({
     contract: contractChi,

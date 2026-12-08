@@ -278,7 +278,8 @@ export const handlePayosWebhook = asyncHandler(
       return;
     }
 
-    if (success === false) {
+    const signedSuccess = verified.code === '00' && String(verified.desc ?? '').toLowerCase() === 'success';
+    if (success === false || !signedSuccess) {
       await applyPayosFailureEvent(verified);
     } else {
       await applyPaymentGatewayResult({

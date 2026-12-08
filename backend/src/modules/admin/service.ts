@@ -83,7 +83,10 @@ export async function lockUser(userId: string, adminId: string) {
     throw ApiError.badRequest('CANNOT_LOCK_SELF', 'Không thể khóa tài khoản của chính mình');
   }
 
-  const user = await prismaSystem.user.findUnique({ where: { id: userId } });
+  const user = await prismaSystem.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true },
+  });
   if (!user) throw ApiError.notFound('USER_NOT_FOUND', 'Không tìm thấy người dùng');
   if (user.role === UserRole.ADMIN) {
     throw ApiError.badRequest('CANNOT_LOCK_ADMIN', 'Không thể khóa tài khoản Admin');
@@ -98,7 +101,10 @@ export async function lockUser(userId: string, adminId: string) {
 }
 
 export async function unlockUser(userId: string) {
-  const user = await prismaSystem.user.findUnique({ where: { id: userId } });
+  const user = await prismaSystem.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true },
+  });
   if (!user) throw ApiError.notFound('USER_NOT_FOUND', 'Không tìm thấy người dùng');
 
   // Idempotent: nếu đã ACTIVE, trả về trạng thái hiện tại (200)

@@ -435,8 +435,27 @@ export interface AiProposal {
   expiresAt: string;
 }
 
+export interface AiConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiMessageEntry {
+  role: AiHistoryRole;
+  content: string;
+  proposalId: string | null;
+  createdAt: string;
+}
+
+export interface AiConversationDetail extends AiConversationSummary {
+  messages: AiMessageEntry[];
+}
+
 /** Kß║┐t quß║ú POST /api/ai/chat: c├óu trß║ú lß╗¥i v├á ─æß╗ü xuß║Ñt k├¿m theo (nß║┐u c├│). */
 export interface AiChatReply {
   reply: string;
   proposal: AiProposal | null;
+  conversationId: string;
 }
