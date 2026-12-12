@@ -24,7 +24,7 @@ Hệ thống Quản lý Nhà trọ SaaS được thiết kế theo mô hình ki�
 | **ORM** | Prisma Client (kèm Prisma Extension cho RLS) | Truy vấn CSDL an toàn, tự động hóa migration và seed dữ liệu |
 | **Trợ lý AI** | Google Gemini (Function Calling) | Hỗ trợ ngôn ngữ tự nhiên tiếng Việt, tra cứu và đề xuất nghiệp vụ |
 | **Thanh toán** | payOS (VietQR Webhook) | Tích hợp cổng thanh toán trực tuyến quét mã QR ngân hàng tự động |
-| **Kiểm thử** | Vitest, Supertest, Playwright | Kiểm thử tích hợp toàn diện trên CSDL PostgreSQL thật (hơn 440 tests) |
+| **Kiểm thử** | Vitest, Supertest, Playwright | Kiểm thử tích hợp toàn diện trên CSDL PostgreSQL thật |
 
 ---
 
