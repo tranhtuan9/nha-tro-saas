@@ -24,7 +24,6 @@ import {
   formatBillingMonth,
   formatCurrency,
   formatInvoiceRoomStatusTag,
-  shiftBillingMonth,
 } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
 import type {
@@ -44,10 +43,14 @@ export default function CreateInvoicePage() {
   const [billingMonth, setBillingMonth] = useState(currentBillingMonth());
   const [excludedServiceIds, setExcludedServiceIds] = useState<Record<string, boolean>>({});
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [preview, setPreview] = useState<InvoicePreview | null>(null);
+  const [previewState, setPreviewState] = useState<{
+    key: string;
+    data: InvoicePreview | null;
+    error: string | null;
+  } | null>(null);
   const [isInherited, setIsInherited] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [loadingPreviewKey, setLoadingPreviewKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const properties = usePagedList<Property>("/properties", { pageSize: 100 });
@@ -187,32 +190,47 @@ export default function CreateInvoicePage() {
     };
   }, [contractId, services]);
 
+  const canPreview = Boolean(contractId && billingMonth && !meterLoading && !alreadyInvoiced && !noMeterReading);
+  const previewRequestKey = useMemo(
+    () => (canPreview ? JSON.stringify({ contractId, billingMonth, services: serviceInputs }) : null),
+    [canPreview, contractId, billingMonth, serviceInputs]
+  );
+  const preview = previewRequestKey && previewState?.key === previewRequestKey ? previewState.data : null;
+  const previewing = Boolean(previewRequestKey && loadingPreviewKey === previewRequestKey);
+  const previewError =
+    previewRequestKey && previewState?.key === previewRequestKey ? previewState.error : null;
+  const error = submitError ?? previewError;
+
   // Tự động gọi preview khi các thông tin thay đổi và phòng sẵn sàng lập hóa đơn
   useEffect(() => {
-    if (!contractId || !billingMonth || meterLoading || alreadyInvoiced || noMeterReading) {
-      setPreview(null);
-      setError(null);
-      setPreviewing(false);
+    if (!previewRequestKey) {
       return;
     }
+    const requestKey = previewRequestKey;
     let cancelled = false;
     async function loadPreview() {
-      setPreviewing(true);
-      setError(null);
+      setLoadingPreviewKey(requestKey);
       try {
         const data = await previewInvoice({
           contractId,
           billingMonth,
           services: serviceInputs,
         });
-        if (!cancelled) setPreview(data);
+        if (!cancelled) {
+          setPreviewState({ key: requestKey, data, error: null });
+        }
       } catch (err) {
         if (!cancelled) {
-          setPreview(null);
-          setError(getInvoiceApiErrorMessage(err));
+          setPreviewState({
+            key: requestKey,
+            data: null,
+            error: getInvoiceApiErrorMessage(err),
+          });
         }
       } finally {
-        if (!cancelled) setPreviewing(false);
+        if (!cancelled) {
+          setLoadingPreviewKey((current) => (current === requestKey ? null : current));
+        }
       }
     }
     const timer = setTimeout(loadPreview, 300);
@@ -220,7 +238,7 @@ export default function CreateInvoicePage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [contractId, billingMonth, serviceInputs, meterLoading, alreadyInvoiced, noMeterReading]);
+  }, [previewRequestKey, contractId, billingMonth, serviceInputs]);
 
   // Preview chỉ hiển thị khi hợp đồng sẵn sàng lập hóa đơn kỳ này
   const activePreview =
@@ -228,15 +246,15 @@ export default function CreateInvoicePage() {
 
   async function handleConfirmCreate() {
     if (!contractId || !billingMonth) {
-      setError("Vui lòng chọn đầy đủ nhà trọ, phòng và kỳ hóa đơn");
+      setSubmitError("Vui lòng chọn đầy đủ nhà trọ, phòng và kỳ hóa đơn");
       return;
     }
     if (alreadyInvoiced) {
-      setError(`Phòng này đã lập hóa đơn cho kỳ ${formatBillingMonth(billingMonth)} rồi.`);
+      setSubmitError(`Phòng này đã lập hóa đơn cho kỳ ${formatBillingMonth(billingMonth)} rồi.`);
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setSubmitError(null);
     try {
       await createInvoice({
         contractId,
@@ -246,7 +264,7 @@ export default function CreateInvoicePage() {
       notifyApp({ tone: "success", message: "Đã lập hóa đơn thành công" });
       router.push("/landlord/invoices");
     } catch (err) {
-      setError(getInvoiceApiErrorMessage(err));
+      setSubmitError(getInvoiceApiErrorMessage(err));
       setSubmitting(false);
     }
   }

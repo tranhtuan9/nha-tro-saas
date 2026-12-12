@@ -52,13 +52,6 @@ export function MonthPicker({
   const [viewYear, setViewYear] = useState<number>(selectedYear || currentYear);
 
   useEffect(() => {
-    if (value) {
-      const y = Number(value.slice(0, 4));
-      if (y && !Number.isNaN(y)) setViewYear(y);
-    }
-  }, [value]);
-
-  useEffect(() => {
     if (!isOpen) return;
     function handleClickOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -93,7 +86,14 @@ export function MonthPicker({
     <div ref={containerRef} className="relative w-full">
       <div
         id={id}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          setIsOpen((prev) => {
+            if (!prev) {
+              setViewYear(selectedYear || currentYear);
+            }
+            return !prev;
+          });
+        }}
         className={cn(
           "relative flex h-10 w-full cursor-pointer items-center justify-between rounded-lg border border-border bg-surface px-3 text-sm text-ink transition-colors hover:border-slate-400 select-none",
           isOpen && "border-primary ring-2 ring-primary/25",
