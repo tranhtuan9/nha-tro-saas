@@ -17,11 +17,12 @@ import notificationRoutes from './modules/notifications/routes';
 import supportRequestRoutes from './modules/support-requests/routes';
 import { handlePayosWebhook } from './modules/payments/webhook';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler';
+import { UPLOADS_ROOT } from './lib/uploads';
 
 const app: Application = express();
 
-// Bảo mật HTTP headers
-app.use(helmet());
+// Bảo mật HTTP headers (cho phép cross-origin đọc ảnh tĩnh trong /uploads)
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 // CORS: chỉ cho phép Frontend URL đã cấu hình
 const frontendOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
@@ -43,8 +44,11 @@ app.use(
 app.post('/api/webhooks/payos', express.json({ limit: '16kb' }), handlePayosWebhook);
 
 // Middlewares cơ bản
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '8mb' }));
+app.use(express.urlencoded({ extended: true, limit: '8mb' }));
+
+// Phục vụ ảnh đính kèm tĩnh
+app.use('/uploads', express.static(UPLOADS_ROOT));
 
 // Health check endpoint
 app.get('/api/health', (req: Request, res: Response) => {

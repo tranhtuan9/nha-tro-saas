@@ -8,8 +8,10 @@ export interface SupportRequestItem {
   type: SupportType;
   title: string;
   content: string;
+  attachmentUrls?: string[];
   status: SupportStatus;
   response: string | null;
+  responseAttachmentUrls?: string[];
   respondedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -29,10 +31,12 @@ export interface CreateSupportRequestInput {
   type: SupportType;
   title: string;
   content: string;
+  attachments?: string[];
 }
 export interface RespondSupportRequestInput {
   status: SupportStatus;
   response?: string;
+  responseAttachments?: string[];
 }
 export type Role = "ADMIN" | "LANDLORD" | "RENTER";
 

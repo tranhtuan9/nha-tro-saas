@@ -28,3 +28,6 @@ Thumbs.db
 # Testing & Coverage
 coverage/
 
+# Uploaded attachments
+backend/uploads/
+

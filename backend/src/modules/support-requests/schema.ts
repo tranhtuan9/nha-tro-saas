@@ -15,6 +15,11 @@ export const createSupportRequestSchema = z.object({
     .trim()
     .min(1, 'Nội dung không được để trống')
     .max(4000, 'Nội dung tối đa 4000 ký tự'),
+  attachments: z
+    .array(z.string().min(1))
+    .max(3, 'Chỉ được đính kèm tối đa 3 ảnh')
+    .optional()
+    .default([]),
 });
 
 export const respondSupportRequestSchema = z.object({
@@ -28,6 +33,10 @@ export const respondSupportRequestSchema = z.object({
     .trim()
     .min(1, 'Nội dung phản hồi không được để trống')
     .max(4000, 'Nội dung phản hồi tối đa 4000 ký tự')
+    .optional(),
+  responseAttachments: z
+    .array(z.string().min(1))
+    .max(3, 'Chỉ được đính kèm tối đa 3 ảnh')
     .optional(),
 });
 

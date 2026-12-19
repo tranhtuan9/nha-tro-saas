@@ -496,7 +496,7 @@ describe('Module Phản ánh (UC20, UC33) — /api/support-requests', () => {
     });
   });
 
-  describe('Tenant hết hạn (ngoại lệ Luật 12)', () => {
+  describe('Tenant hết hạn (ngoại lệ Renter)', () => {
     let expiredRenterToken = '';
     let expiredRenterId = '';
     let expiredLandlordToken = '';
@@ -541,6 +541,55 @@ describe('Module Phản ánh (UC20, UC33) — /api/support-requests', () => {
         .set(auth(expiredLandlordToken))
         .send({ status: 'IN_PROGRESS', response: 'Đã tiếp nhận' });
       expect(res.status).toBe(200);
+    });
+  });
+
+  describe('Đính kèm ảnh phản ánh (Renter & Landlord)', () => {
+    const samplePng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    it('Renter gửi ảnh và Landlord phản hồi kèm ảnh hợp lệ; ảnh sai định dạng bị 400', async () => {
+      const badRes = await request(app)
+        .post('/api/support-requests')
+        .set(auth(renterActiveToken))
+        .send({
+          type: 'REPAIR',
+          title: 'Lỗi ảnh',
+          content: 'Thử gửi file không phải ảnh',
+          attachments: ['data:text/plain;base64,SGVsbG8='],
+        });
+      expect(badRes.status).toBe(400);
+
+      const createRes = await request(app)
+        .post('/api/support-requests')
+        .set(auth(renterActiveToken))
+        .send({
+          type: 'REPAIR',
+          title: 'Hỏng vòi nước',
+          content: 'Có ảnh kèm theo',
+          attachments: [samplePng],
+        });
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.data.attachmentUrls).toHaveLength(1);
+      const uploadedUrl = createRes.body.data.attachmentUrls[0] as string;
+      expect(uploadedUrl).toMatch(/^\/uploads\/support\/renter-.*\.png$/);
+
+      const imgRes = await request(app).get(uploadedUrl);
+      expect(imgRes.status).toBe(200);
+
+      const respondRes = await request(app)
+        .patch(`/api/support-requests/${createRes.body.data.id}/respond`)
+        .set(auth(landlordAToken))
+        .send({
+          status: 'RESOLVED',
+          response: 'Đã thay vòi mới',
+          responseAttachments: [samplePng],
+        });
+      expect(respondRes.status).toBe(200);
+      expect(respondRes.body.data.responseAttachmentUrls).toHaveLength(1);
+      expect(respondRes.body.data.responseAttachmentUrls[0]).toMatch(
+        /^\/uploads\/support\/landlord-.*\.png$/
+      );
     });
   });
 });

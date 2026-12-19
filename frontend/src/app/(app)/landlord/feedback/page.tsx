@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Select, Textarea } from "@/components/ui/form";
 import { formatDateTime } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
+import { SupportImageGallery, SupportImagePicker } from "@/components/SupportImagePicker";
 import type { SupportRequestItem, SupportStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -31,6 +32,9 @@ interface FeedbackDetailFormProps {
 
 function FeedbackDetailForm({ detail, onUpdated }: FeedbackDetailFormProps) {
   const [response, setResponse] = useState(detail.response ?? "");
+  const [responseAttachments, setResponseAttachments] = useState<string[]>(
+    detail.responseAttachmentUrls ?? []
+  );
   const [nextStatus, setNextStatus] = useState<SupportStatus>(
     detail.status === "OPEN" ? "IN_PROGRESS" : detail.status === "IN_PROGRESS" ? "RESOLVED" : "RESOLVED"
   );
@@ -44,6 +48,7 @@ function FeedbackDetailForm({ detail, onUpdated }: FeedbackDetailFormProps) {
       await respondSupportRequest(detail.id, {
         status: nextStatus,
         response: response.trim() || undefined,
+        responseAttachments,
       });
       notifyApp({ tone: "success", message: "Đã gửi phản hồi thành công" });
       await onUpdated();
@@ -78,6 +83,7 @@ function FeedbackDetailForm({ detail, onUpdated }: FeedbackDetailFormProps) {
         </label>
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
           {detail.content}
+          <SupportImageGallery urls={detail.attachmentUrls} />
         </div>
       </div>
 
@@ -111,6 +117,12 @@ function FeedbackDetailForm({ detail, onUpdated }: FeedbackDetailFormProps) {
         />
       </div>
 
+      <SupportImagePicker
+        images={responseAttachments}
+        onChange={setResponseAttachments}
+        label="Ảnh đính kèm phản hồi (tối đa 3 ảnh)"
+      />
+
       {/* Nút hành động Hủy / Gửi phản hồi */}
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
         <Button
@@ -118,6 +130,7 @@ function FeedbackDetailForm({ detail, onUpdated }: FeedbackDetailFormProps) {
           className="h-10 px-5 text-sm"
           onClick={() => {
             setResponse(detail.response ?? "");
+            setResponseAttachments(detail.responseAttachmentUrls ?? []);
             setNextStatus(detail.status);
           }}
           disabled={submitting}

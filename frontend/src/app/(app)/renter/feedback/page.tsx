@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Select, TextInput, Textarea } from "@/components/ui/form";
 import { formatDateTime } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
+import { SupportImageGallery, SupportImagePicker } from "@/components/SupportImagePicker";
 import type { SupportRequestItem, SupportStatus, SupportType } from "@/lib/types";
 
 const TYPE_LABEL: Record<SupportType, string> = {
@@ -33,6 +34,7 @@ export default function RenterFeedbackPage() {
   const [type, setType] = useState<SupportType>("REPAIR");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [attachments, setAttachments] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -57,10 +59,16 @@ export default function RenterFeedbackPage() {
         setSubmitting(false);
         return;
       }
-      await createSupportRequest({ type, title: title.trim(), content: content.trim() });
+      await createSupportRequest({
+        type,
+        title: title.trim(),
+        content: content.trim(),
+        ...(attachments.length > 0 ? { attachments } : {}),
+      });
       notifyApp({ tone: "success", message: "Đã gửi phản ánh" });
       setTitle("");
       setContent("");
+      setAttachments([]);
       setPage(1);
       await list.mutate();
     } catch (err) {
@@ -100,6 +108,9 @@ export default function RenterFeedbackPage() {
               <label className="text-sm font-medium text-ink">Nội dung</label>
               <Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} placeholder="Mô tả chi tiết vấn đề" />
             </div>
+            <div className="sm:col-span-2">
+              <SupportImagePicker images={attachments} onChange={setAttachments} />
+            </div>
           </div>
           <Button onClick={() => void submit()} loading={submitting}>
             Gửi phản ánh
@@ -134,10 +145,12 @@ export default function RenterFeedbackPage() {
                     <span>{formatDateTime(item.createdAt)}</span>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-ink">{item.content}</p>
+                  <SupportImageGallery urls={item.attachmentUrls} />
                   {item.response && (
                     <div className="mt-3 rounded-lg bg-surface-container px-3 py-2">
                       <p className="text-xs font-semibold text-ink">Phản hồi từ chủ nhà</p>
                       <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{item.response}</p>
+                      <SupportImageGallery urls={item.responseAttachmentUrls} />
                       {item.respondedAt && <p className="mt-1 text-xs text-muted">{formatDateTime(item.respondedAt)}</p>}
                     </div>
                   )}

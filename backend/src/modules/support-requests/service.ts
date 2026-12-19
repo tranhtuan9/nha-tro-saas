@@ -1,6 +1,7 @@
 import { ContractStatus, Prisma, SupportStatus, UserRole } from '@prisma/client';
 import { getTenantDb, prismaSystem, type TenantContext } from '../../lib/db';
 import { ApiError } from '../../lib/ApiError';
+import { saveSupportImages } from '../../lib/uploads';
 import type {
   CreateSupportRequestInput,
   RespondSupportRequestInput,
@@ -13,8 +14,10 @@ const supportRequestSelect = {
   type: true,
   title: true,
   content: true,
+  attachmentUrls: true,
   status: true,
   response: true,
+  responseAttachmentUrls: true,
   respondedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -53,7 +56,7 @@ function isLandlord(context: TenantContext): boolean {
 /**
  * UC33: Renter gửi phản ánh.
  * - Điều kiện: Renter phải đang có hợp đồng ACTIVE (không thì 409 NO_ACTIVE_CONTRACT).
- * - Luật 12: KHÔNG chặn khi Tenant hết hạn — phản ánh là dữ liệu do Renter tạo (báo sự cố),
+ * - KHÔNG chặn khi Tenant hết hạn — phản ánh là dữ liệu do Renter tạo (báo sự cố),
  *   không phải dữ liệu vận hành của Landlord (Tenant SUSPENDED đã bị middleware chặn).
  * - Ghi bằng getTenantDb (app_user + RLS: WITH CHECK cho phép chèn dòng renter_id của chính mình).
  */
@@ -75,6 +78,8 @@ export async function createSupportRequest(
     );
   }
 
+  const attachmentUrls = await saveSupportImages(input.attachments ?? [], 'renter');
+
   const created = await db.supportRequest.create({
     data: {
       tenantId: context.tenantId,
@@ -82,11 +87,12 @@ export async function createSupportRequest(
       type: input.type,
       title: input.title,
       content: input.content,
+      attachmentUrls,
     },
     select: supportRequestSelect,
   });
 
-  // Luật 13: Renter ghi notification cho Landlord (người khác) — dùng prismaSystem (app_system, BYPASSRLS).
+  // Renter ghi notification cho Landlord (người khác) — dùng prismaSystem (app_system, BYPASSRLS).
   // tenantId lấy từ JWT đã xác thực; KHÔNG nới lỏng RLS để Renter tự ghi. Lỗi chỉ log.
   try {
     const landlord = await prismaSystem.user.findFirst({
@@ -190,7 +196,7 @@ export async function getSupportRequest(context: TenantContext, id: string) {
  * - RESOLVED bắt buộc có response (400 RESPONSE_REQUIRED).
  * - RESOLVED là trạng thái cuối; sửa tiếp -> 409 SUPPORT_REQUEST_CLOSED.
  * - Idempotent: gửi lại đúng trạng thái hiện tại và cùng nội dung -> 200, không đổi gì.
- * - Ghi Notification cho Renter SAU commit bằng getTenantDb (luật 19: cùng Tenant, app_user đủ).
+ * - Ghi Notification cho Renter SAU commit bằng getTenantDb (cùng Tenant, app_user đủ).
  */
 export async function respondSupportRequest(
   context: TenantContext,
@@ -236,6 +242,9 @@ export async function respondSupportRequest(
     data.response = input.response;
     data.respondedAt = new Date();
   }
+  if (input.responseAttachments !== undefined) {
+    data.responseAttachmentUrls = await saveSupportImages(input.responseAttachments, 'landlord');
+  }
 
   const updated = await db.supportRequest.update({
     where: { id },
@@ -243,7 +252,7 @@ export async function respondSupportRequest(
     select: supportRequestSelect,
   });
 
-  // Luật 19: Landlord phản hồi cho Renter trong cùng Tenant — app_user + RLS là đủ (không cần prismaSystem).
+  // Landlord phản hồi cho Renter trong cùng Tenant — app_user + RLS là đủ (không cần prismaSystem).
   // Lỗi chỉ log, không làm hỏng cập nhật.
   try {
     await db.notification.create({
