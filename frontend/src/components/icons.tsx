@@ -173,6 +173,11 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="M13.7 20a2 2 0 0 1-3.4 0" />
     </>
   ),
+  chat: (
+    <>
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </>
+  ),
 };
 
 export function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {

@@ -33,7 +33,8 @@ export type IconName =
   | "refresh"
   | "water_drop"
   | "clock"
-  | "notifications";
+  | "notifications"
+  | "chat";
 
 export interface NavItem {
   href: string;
@@ -48,6 +49,7 @@ const LANDLORD_NAV: NavItem[] = [
   { href: "/landlord/meters-services", label: "Điện nước & dịch vụ", icon: "bolt" },
   { href: "/landlord/invoices", label: "Hóa đơn", icon: "receipt_long" },
   { href: "/landlord/feedback", label: "Phản ánh", icon: "feedback" },
+  { href: "/landlord/chat", label: "Tin nhắn", icon: "chat" },
   { href: "/landlord/ai", label: "Trợ lý AI", icon: "smart_toy" },
   { href: "/landlord/notifications", label: "Thông báo", icon: "notifications" },
   { href: "/landlord/profile", label: "Hồ sơ cá nhân", icon: "manage_accounts" },
@@ -57,6 +59,7 @@ const RENTER_NAV: NavItem[] = [
   { href: "/renter/overview", label: "Tổng quan", icon: "dashboard" },
   { href: "/renter/invoices", label: "Hóa đơn & thanh toán", icon: "receipt_long" },
   { href: "/renter/feedback", label: "Phản ánh", icon: "feedback" },
+  { href: "/renter/chat", label: "Nhắn tin chủ trọ", icon: "chat" },
   { href: "/renter/notifications", label: "Thông báo", icon: "notifications" },
   { href: "/renter/profile", label: "Hồ sơ cá nhân", icon: "person" },
 ];

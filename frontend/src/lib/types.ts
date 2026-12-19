@@ -38,6 +38,34 @@ export interface RespondSupportRequestInput {
   response?: string;
   responseAttachments?: string[];
 }
+
+export interface ChatLastMessage {
+  id: string;
+  content: string;
+  senderId: string;
+  createdAt: string;
+}
+
+export interface ChatThreadItem {
+  id: string;
+  renterId: string;
+  landlordId: string;
+  peerName: string;
+  roomCode: string | null;
+  propertyName: string | null;
+  lastMessageAt: string;
+  lastMessage: ChatLastMessage | null;
+  unreadCount: number;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  threadId: string;
+  senderId: string;
+  content: string;
+  isRead: boolean;
+  createdAt: string;
+}
 export type Role = "ADMIN" | "LANDLORD" | "RENTER";
 
 export interface User {

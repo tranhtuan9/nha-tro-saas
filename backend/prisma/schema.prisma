@@ -140,6 +140,8 @@ model Tenant {
   auditLogs        AuditLog[]
   supportRequests  SupportRequest[]
   aiConversations  AiConversation[]
+  chatThreads      ChatThread[]
+  chatMessages     ChatMessage[]
   aiMessages       AiMessage[]
 
   @@map("tenants")
@@ -166,6 +168,9 @@ model User {
   auditLogs           AuditLog[]
   supportRequests     SupportRequest[]     @relation("RenterSupportRequests")
   aiConversations     AiConversation[]
+  landlordChatThreads ChatThread[]         @relation("LandlordChatThreads")
+  renterChatThreads   ChatThread[]         @relation("RenterChatThreads")
+  sentChatMessages    ChatMessage[]        @relation("SentChatMessages")
 
   @@unique([tenantId, phone], name: "uq_user_tenant_phone")
   @@unique([tenantId, nationalId], name: "uq_user_tenant_national_id")
@@ -471,4 +476,40 @@ model AiMessage {
 
   @@index([tenantId, conversationId, createdAt])
   @@map("ai_messages")
+}
+
+model ChatThread {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  landlordId    String   @map("landlord_id") @db.Uuid
+  renterId      String   @map("renter_id") @db.Uuid
+  lastMessageAt DateTime @default(now()) @map("last_message_at") @db.Timestamptz
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id])
+  landlord User          @relation("LandlordChatThreads", fields: [landlordId], references: [id])
+  renter   User          @relation("RenterChatThreads", fields: [renterId], references: [id])
+  messages ChatMessage[]
+
+  @@unique([tenantId, renterId], name: "uq_chat_thread_tenant_renter")
+  @@index([tenantId, lastMessageAt])
+  @@map("chat_threads")
+}
+
+model ChatMessage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  threadId  String   @map("thread_id") @db.Uuid
+  senderId  String   @map("sender_id") @db.Uuid
+  content   String   @db.Text
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender User       @relation("SentChatMessages", fields: [senderId], references: [id])
+
+  @@index([tenantId, threadId, createdAt])
+  @@map("chat_messages")
 }

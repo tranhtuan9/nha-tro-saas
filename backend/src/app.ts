@@ -15,6 +15,7 @@ import paymentRoutes from './modules/payments/routes';
 import aiRoutes from './modules/ai/routes';
 import notificationRoutes from './modules/notifications/routes';
 import supportRequestRoutes from './modules/support-requests/routes';
+import chatRoutes from './modules/chat/routes';
 import { handlePayosWebhook } from './modules/payments/webhook';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler';
 import { UPLOADS_ROOT } from './lib/uploads';
@@ -69,6 +70,7 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/support-requests', supportRequestRoutes);
+app.use('/api/chat', chatRoutes);
 
 // 404 cho mọi route không khớp
 app.use(notFoundHandler);
