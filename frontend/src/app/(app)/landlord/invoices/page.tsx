@@ -30,6 +30,8 @@ import { MonthPicker } from "@/components/ui/MonthPicker";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { useAuth } from "@/lib/auth-context";
+import { downloadCsv } from "@/lib/csv";
+import { printInvoicePdf } from "@/lib/print-invoice";
 import {
   currentBillingMonth,
   formatBillingMonth,
@@ -38,7 +40,6 @@ import {
   formatInvoicePaymentMethod,
   formatInvoiceRoomStatusTag,
   INVOICE_PAYMENT_METHOD_SHORT_LABEL,
-  shiftBillingMonth,
 } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
 import type {
@@ -482,9 +483,16 @@ function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalProps) {
       title="Chi tiết hóa đơn"
       size="md"
       footer={
-        <Button variant="secondary" onClick={onClose}>
-          Đóng
-        </Button>
+        <div className="flex items-center justify-end gap-2">
+          {data && (
+            <Button variant="secondary" onClick={() => printInvoicePdf(data)}>
+              In / Lưu PDF
+            </Button>
+          )}
+          <Button variant="secondary" onClick={onClose}>
+            Đóng
+          </Button>
+        </div>
       }
     >
       {isLoading || !data ? (
@@ -745,14 +753,53 @@ export default function InvoicesPage() {
         title="Quản lý hóa đơn"
         description="Lập hóa đơn hàng tháng và theo dõi trạng thái thanh toán của từng phòng."
         actions={
-          canCreate ? (
-            <Link href="/landlord/invoices/new">
-              <Button className="h-9 px-3.5 text-xs font-semibold">
-                <Icon name="add" className="h-4 w-4" />
-                Lập hóa đơn
+          <div className="flex flex-wrap items-center gap-2">
+            {invoicesList.rows.length > 0 && (
+              <Button
+                variant="secondary"
+                className="h-9 px-3.5 text-xs font-semibold"
+                onClick={() => {
+                  const headers = [
+                    "Phòng",
+                    "Nhà trọ",
+                    "Người thuê",
+                    "Kỳ",
+                    "Tiền phòng",
+                    "Tiền điện",
+                    "Tiền nước",
+                    "Dịch vụ",
+                    "Tổng cộng",
+                    "Trạng thái",
+                    "Hạn thanh toán",
+                  ];
+                  const rows = invoicesList.rows.map((inv) => [
+                    inv.room.roomCode,
+                    inv.room.propertyName,
+                    inv.renter.fullName,
+                    formatBillingMonth(inv.billingMonth),
+                    inv.rentAmount,
+                    inv.electricityAmount,
+                    inv.waterAmount,
+                    inv.serviceAmount,
+                    inv.totalAmount,
+                    INVOICE_STATUS_LABEL[inv.status],
+                    formatDate(inv.dueDate),
+                  ]);
+                  downloadCsv(`hoa-don-${month || "tat-ca"}.csv`, headers, rows);
+                }}
+              >
+                Xuất Excel (.csv)
               </Button>
-            </Link>
-          ) : undefined
+            )}
+            {canCreate && (
+              <Link href="/landlord/invoices/new">
+                <Button className="h-9 px-3.5 text-xs font-semibold">
+                  <Icon name="add" className="h-4 w-4" />
+                  Lập hóa đơn
+                </Button>
+              </Link>
+            )}
+          </div>
         }
       />
 

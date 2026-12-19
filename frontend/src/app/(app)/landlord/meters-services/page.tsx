@@ -17,6 +17,7 @@ import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { currentBillingMonth, formatBillingMonth, formatCurrency, shiftBillingMonth } from "@/lib/format";
+import { downloadCsv, parseCsv } from "@/lib/csv";
 import { usePagedList } from "@/lib/use-paged-list";
 import type { MeterSheetResponse, MeterSheetRow, Property, ServiceItem } from "@/lib/types";
 import useSWR from "swr";
@@ -69,13 +70,25 @@ function collectSaveItem(row: MeterSheetRow, draft: DraftMap[string] | undefined
 }
 
 function validateSaveItem(item: SaveItem): string | null {
-  const elec = parseAmount(item.electricityIndex);
-  const water = parseAmount(item.waterIndex);
-  if (item.electricityIndex === "" || elec === null || elec < 0) {
-    return "Chỉ số điện chưa hợp lệ (phải là số không âm)";
+  if (item.electricityIndex === "") {
+    return "Đang thiếu chỉ số điện";
   }
-  if (item.waterIndex === "" || water === null || water < 0) {
-    return "Chỉ số nước chưa hợp lệ (phải là số không âm)";
+  const elec = parseAmount(item.electricityIndex);
+  if (elec === null) {
+    return "Chỉ số điện không đúng định dạng số";
+  }
+  if (elec < 0) {
+    return "Chỉ số điện không được là số âm";
+  }
+  if (item.waterIndex === "") {
+    return "Đang thiếu chỉ số nước";
+  }
+  const water = parseAmount(item.waterIndex);
+  if (water === null) {
+    return "Chỉ số nước không đúng định dạng số";
+  }
+  if (water < 0) {
+    return "Chỉ số nước không được là số âm";
   }
   return null;
 }
@@ -495,6 +508,85 @@ export default function MetersServicesPage() {
     setSaveErrors([]);
   }
 
+  function handleDownloadTemplateCsv() {
+    if (sheetRows.length === 0) return;
+    const headers = [
+      "ma_phong",
+      "chi_so_dien_cu",
+      "chi_so_nuoc_cu",
+      "chi_so_dien_moi",
+      "chi_so_nuoc_moi",
+    ];
+    const rows = sheetRows.map((row) => [
+      row.roomCode,
+      row.previous?.electricityIndex ?? "",
+      row.previous?.waterIndex ?? "",
+      drafts[row.roomId]?.electricityIndex ?? row.current?.electricityIndex ?? "",
+      drafts[row.roomId]?.waterIndex ?? row.current?.waterIndex ?? "",
+    ]);
+    downloadCsv(`chi-so-${billingMonth}.csv`, headers, rows);
+  }
+
+  async function handleImportCsv(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const text = await file.text();
+    const matrix = parseCsv(text);
+    if (matrix.length < 2) {
+      notifyApp({ tone: "error", message: "File Excel/CSV trống hoặc thiếu dữ liệu" });
+      return;
+    }
+
+    const header = matrix[0].map((col) => col.toLowerCase().trim());
+    const colRoom = header.findIndex((c) => c === "ma_phong" || c.includes("phòng") || c === "roomcode");
+    const colElec = header.findIndex((c) => c === "chi_so_dien_moi" || c.includes("điện mới"));
+    const colWater = header.findIndex((c) => c === "chi_so_nuoc_moi" || c.includes("nước mới"));
+
+    if (colRoom === -1 || colElec === -1 || colWater === -1) {
+      notifyApp({
+        tone: "error",
+        message: "File chưa đúng cột mẫu (cần ma_phong, chi_so_dien_moi, chi_so_nuoc_moi)",
+      });
+      return;
+    }
+
+    const byCode = new Map(sheetRows.map((r) => [r.roomCode.toLowerCase(), r]));
+    const nextDrafts: DraftMap = { ...drafts };
+    let matched = 0;
+    const unknownRooms: string[] = [];
+
+    for (const row of matrix.slice(1)) {
+      const roomCode = (row[colRoom] ?? "").trim();
+      if (!roomCode) continue;
+      const target = byCode.get(roomCode.toLowerCase());
+      if (!target) {
+        unknownRooms.push(roomCode);
+        continue;
+      }
+      const elecVal = (row[colElec] ?? "").trim();
+      const waterVal = (row[colWater] ?? "").trim();
+      if (elecVal === "" && waterVal === "") continue;
+      nextDrafts[target.roomId] = {
+        electricityIndex: elecVal || drafts[target.roomId]?.electricityIndex || target.current?.electricityIndex || "",
+        waterIndex: waterVal || drafts[target.roomId]?.waterIndex || target.current?.waterIndex || "",
+      };
+      matched += 1;
+    }
+
+    setDrafts(nextDrafts);
+    setSaveErrors(
+      unknownRooms.length > 0
+        ? [`Không tìm thấy mã phòng trong cơ sở đang chọn: ${unknownRooms.join(", ")}`]
+        : []
+    );
+    notifyApp({
+      tone: matched > 0 ? "success" : "info",
+      message: `Đã nạp chỉ số cho ${matched} phòng từ file. Bấm "Lưu tất cả" để ghi nhận.`,
+    });
+  }
+
   const nextMonthDisabled = billingMonth >= currentBillingMonth();
 
   const sheetColumns: Column<MeterSheetRow>[] = [
@@ -832,6 +924,22 @@ export default function MetersServicesPage() {
                 <option value="missing">Chưa nhập ({sheetRows.length - enteredCount})</option>
               </Select>
             </div>
+            {canCreate && sheetRows.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" onClick={handleDownloadTemplateCsv}>
+                  Tải mẫu Excel
+                </Button>
+                <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-white px-3 text-sm font-medium text-ink hover:bg-surface-muted">
+                  Nhập Excel (.csv)
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) => void handleImportCsv(e)}
+                  />
+                </label>
+              </div>
+            )}
           </FilterBar>
 
           {selectedProperty && (

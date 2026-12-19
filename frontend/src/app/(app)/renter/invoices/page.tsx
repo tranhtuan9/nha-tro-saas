@@ -14,6 +14,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { printInvoicePdf } from "@/lib/print-invoice";
 import {
   formatBillingMonth,
   formatCurrency,
@@ -154,6 +155,16 @@ function InvoiceDetailPanel({ invoice, onPay, paying }: InvoiceDetailPanelProps)
             <span>{formatCurrency(invoice.totalAmount)}</span>
           </div>
         </div>
+      )}
+
+      {data && (
+        <Button
+          variant="secondary"
+          className="w-full"
+          onClick={() => printInvoicePdf(data)}
+        >
+          In / Lưu hóa đơn PDF
+        </Button>
       )}
 
       {payable && (
