@@ -212,6 +212,17 @@ interface RoomFormModalProps {
   onSaved: () => Promise<unknown>;
 }
 
+const ROOM_AMENITY_OPTIONS = [
+  "Máy lạnh",
+  "Nội thất cơ bản",
+  "Nội thất đầy đủ",
+  "Tủ lạnh",
+  "Máy giặt",
+  "Gác lửng",
+  "Ban công",
+  "Giờ tự do",
+] as const;
+
 function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomFormModalProps) {
   const options = useMemo(() => {
     const list = properties
@@ -224,7 +235,14 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
   const [roomCode, setRoomCode] = useState(room?.roomCode ?? "");
   const [area, setArea] = useState(room?.areaM2 ?? "");
   const [basePrice, setBasePrice] = useState(room?.basePrice ?? "");
+  const [amenities, setAmenities] = useState<string[]>(room?.amenities ?? []);
   const [description, setDescription] = useState(room?.description ?? "");
+
+  function toggleAmenity(label: string) {
+    setAmenities((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  }
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -253,6 +271,7 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
           propertyId,
           roomCode: roomCode.trim(),
           basePrice: price,
+          amenities,
           ...(areaValue !== null && { areaM2: areaValue }),
           ...(descriptionValue && { description: descriptionValue }),
         });
@@ -262,6 +281,7 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
           propertyId,
           roomCode: roomCode.trim(),
           basePrice: price,
+          amenities,
           areaM2: areaValue,
           description: descriptionValue,
         });
@@ -345,6 +365,27 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
           />
         </Field>
       </div>
+      <Field label="Tiện nghi / Nội thất" htmlFor="room-amenities">
+        <div id="room-amenities" className="flex flex-wrap gap-2">
+          {ROOM_AMENITY_OPTIONS.map((item) => {
+            const active = amenities.includes(item);
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => toggleAmenity(item)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  active
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-white text-muted hover:border-ink/30 hover:text-ink"
+                }`}
+              >
+                {active ? `✓ ${item}` : item}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
       {mode === "edit" && (
         <p className="text-xs text-muted">
           Chỉ được chuyển phòng sang nhà trọ khác khi phòng chưa phát sinh hợp đồng, chỉ số điện nước
@@ -594,6 +635,21 @@ export default function PropertiesPage() {
         <div className="min-w-0">
           <p className="font-semibold text-ink">{room.roomCode}</p>
           <p className="text-xs text-muted">{propertyById.get(room.propertyId)?.name ?? "—"}</p>
+          {room.amenities && room.amenities.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {room.amenities.slice(0, 3).map((item) => (
+                <span
+                  key={item}
+                  className="rounded bg-surface-muted px-1.5 py-0.5 text-[11px] text-muted"
+                >
+                  {item}
+                </span>
+              ))}
+              {room.amenities.length > 3 && (
+                <span className="text-[11px] text-muted">+{room.amenities.length - 3}</span>
+              )}
+            </div>
+          )}
         </div>
       ),
     },

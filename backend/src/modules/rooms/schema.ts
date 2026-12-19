@@ -12,11 +12,17 @@ export const roomListQuerySchema = z.object({
   search: z.string().trim().optional(),
 });
 
+const amenitiesSchema = z
+  .array(z.string().trim().min(1).max(60))
+  .max(20)
+  .transform((items) => Array.from(new Set(items)));
+
 export const createRoomSchema = z.object({
   propertyId: z.string().uuid('ID nhà trọ không hợp lệ'),
   roomCode: z.string().trim().min(1, 'Mã phòng không được để trống').max(30),
   areaM2: z.number().min(0, 'Diện tích không được âm').optional(),
   basePrice: z.number().min(0, 'Giá thuê không được âm'),
+  amenities: amenitiesSchema.optional(),
   description: z.string().trim().max(2000).optional(),
 });
 
@@ -26,6 +32,7 @@ export const updateRoomSchema = z
     roomCode: z.string().trim().min(1, 'Mã phòng không được để trống').max(30).optional(),
     areaM2: z.number().min(0, 'Diện tích không được âm').optional(),
     basePrice: z.number().min(0, 'Giá thuê không được âm').optional(),
+    amenities: amenitiesSchema.optional(),
     description: z.string().trim().max(2000).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {

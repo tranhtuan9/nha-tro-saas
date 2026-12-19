@@ -173,6 +173,7 @@ async function createRoom(input: {
   areaM2: number;
   basePrice: number;
   status: RoomStatus;
+  amenities?: string[];
   description?: string;
 }) {
   return prisma.room.create({
@@ -183,6 +184,7 @@ async function createRoom(input: {
       areaM2: input.areaM2,
       basePrice: input.basePrice,
       status: input.status,
+      amenities: input.amenities ?? [],
       description: input.description ?? null,
     },
   });
@@ -671,6 +673,7 @@ async function main(): Promise<void> {
     areaM2: 25,
     basePrice: 3500000,
     status: RoomStatus.OCCUPIED,
+    amenities: ['Máy lạnh', 'Nội thất cơ bản', 'Tủ lạnh', 'Giờ tự do'],
     description: 'Tầng 1, cửa sổ lớn',
   });
   const room102 = await createRoom({
@@ -679,6 +682,7 @@ async function main(): Promise<void> {
     areaM2: 22,
     basePrice: 3200000,
     status: RoomStatus.OCCUPIED,
+    amenities: ['Máy lạnh', 'Gác lửng', 'Giờ tự do'],
   });
   const room103 = await createRoom({
     property: binhProperty1,
@@ -686,6 +690,7 @@ async function main(): Promise<void> {
     areaM2: 30,
     basePrice: 3800000,
     status: RoomStatus.OCCUPIED,
+    amenities: ['Máy lạnh', 'Nội thất đầy đủ', 'Tủ lạnh', 'Máy giặt', 'Ban công'],
     description: 'Phòng góc, ban công',
   });
   const room104 = await createRoom({
@@ -694,6 +699,7 @@ async function main(): Promise<void> {
     areaM2: 20,
     basePrice: 3000000,
     status: RoomStatus.OCCUPIED,
+    amenities: ['Gác lửng', 'Giờ tự do'],
   });
   const room105 = await createRoom({
     property: binhProperty1,
@@ -701,6 +707,7 @@ async function main(): Promise<void> {
     areaM2: 20,
     basePrice: 3000000,
     status: RoomStatus.AVAILABLE,
+    amenities: ['Máy lạnh', 'Nội thất cơ bản', 'Giờ tự do'],
   });
   const room106 = await createRoom({
     property: binhProperty1,
@@ -730,6 +737,7 @@ async function main(): Promise<void> {
     areaM2: 24,
     basePrice: 3400000,
     status: RoomStatus.AVAILABLE,
+    amenities: ['Máy lạnh', 'Ban công', 'Nội thất cơ bản'],
   });
   await createRoom({
     property: binhProperty2,
@@ -737,6 +745,7 @@ async function main(): Promise<void> {
     areaM2: 24,
     basePrice: 3400000,
     status: RoomStatus.AVAILABLE,
+    amenities: ['Gác lửng', 'Giờ tự do'],
   });
 
   const hoaRoom101 = await createRoom({

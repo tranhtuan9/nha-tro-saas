@@ -73,6 +73,15 @@ const getVacantRoomsSchema = z
   .object({ propertyName: readPropertyName.optional() })
   .strict('Chỉ nhận propertyName');
 
+const getRoomDetailsSchema = z
+  .object({
+    propertyName: readPropertyName.optional(),
+    roomCode: roomCode.optional(),
+    keyword: z.string().trim().min(1).max(80).optional(),
+    status: z.enum(['AVAILABLE', 'OCCUPIED', 'MAINTENANCE']).optional(),
+  })
+  .strict('Chỉ nhận propertyName, roomCode, keyword, status');
+
 const getUnpaidInvoicesSchema = z
   .object({ billingMonth: z.string().regex(billingMonthRegex, 'Kỳ phải có định dạng YYYY-MM').optional() })
   .strict('Chỉ nhận billingMonth');
@@ -184,10 +193,121 @@ const toolDefinitions: ToolDefinition[] = [
         data: capRows(
           rooms.data.map((room) => ({
             roomCode: room.roomCode,
+            propertyName: room.propertyName,
             areaM2: room.areaM2,
             basePrice: room.basePrice,
             status: room.status,
+            amenities: room.amenities,
             description: truncate(room.description),
+          }))
+        ),
+      };
+    },
+  },
+  {
+    name: 'getRoomDetails',
+    description:
+      'Tra cứu chi tiết phòng và nhà trọ: nội thất, tiện nghi (máy lạnh, tủ lạnh, gác lửng...), mô tả, giá phòng, giá điện nước và dịch vụ đi kèm. Dùng khi người dùng hỏi phòng nào có nội thất/máy lạnh hoặc hỏi chi tiết phòng/nhà trọ.',
+    kind: 'read',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        propertyName: { type: 'string', description: 'Tên nhà trọ (tùy chọn)' },
+        roomCode: { type: 'string', description: 'Mã phòng (tùy chọn)' },
+        keyword: {
+          type: 'string',
+          description: 'Từ khóa tiện nghi hoặc dịch vụ cần lọc, vd: máy lạnh, nội thất, giữ xe (tùy chọn)',
+        },
+        status: {
+          type: 'string',
+          enum: ['AVAILABLE', 'OCCUPIED', 'MAINTENANCE'],
+          description: 'Trạng thái phòng (tùy chọn)',
+        },
+      },
+      additionalProperties: false,
+    },
+    schema: getRoomDetailsSchema,
+    run: async (args, context) => {
+      const db = getTenantDb(context);
+      let propertyId: string | undefined;
+      if (args.propertyName) {
+        const resolved = await resolvePropertyId(db, args.propertyName);
+        if (!resolved.ok) return { type: 'clarification', message: resolved.message };
+        propertyId = resolved.value;
+      }
+
+      const where: Record<string, unknown> = {
+        property: { isActive: true },
+      };
+      if (propertyId) where.propertyId = propertyId;
+      if (args.status) where.status = args.status;
+      if (args.roomCode) {
+        where.roomCode = { equals: args.roomCode, mode: 'insensitive' };
+      }
+
+      const rooms = await db.room.findMany({
+        where,
+        select: {
+          roomCode: true,
+          areaM2: true,
+          basePrice: true,
+          status: true,
+          amenities: true,
+          description: true,
+          property: {
+            select: {
+              name: true,
+              address: true,
+              description: true,
+              electricityUnitPrice: true,
+              waterUnitPrice: true,
+              services: {
+                where: { isActive: true },
+                select: { name: true, unit: true, unitPrice: true },
+                orderBy: { name: 'asc' },
+              },
+            },
+          },
+        },
+        orderBy: [{ property: { name: 'asc' } }, { roomCode: 'asc' }],
+        take: 100,
+      });
+
+      const keywordLower = args.keyword?.toLowerCase();
+      const filtered = keywordLower
+        ? rooms.filter((room) => {
+            const haystack = [
+              ...room.amenities,
+              room.description ?? '',
+              room.property.description ?? '',
+              ...room.property.services.map((s) => s.name),
+            ]
+              .join(' ')
+              .toLowerCase();
+            return haystack.includes(keywordLower);
+          })
+        : rooms;
+
+      return {
+        type: 'result',
+        data: capRows(
+          filtered.map((room) => ({
+            roomCode: room.roomCode,
+            propertyName: room.property.name,
+            address: room.property.address,
+            areaM2: room.areaM2 === null ? null : room.areaM2.toString(),
+            basePrice: room.basePrice.toString(),
+            status: room.status,
+            amenities: room.amenities,
+            description: truncate(room.description),
+            propertyDescription: truncate(room.property.description),
+            electricityUnitPrice: room.property.electricityUnitPrice.toString(),
+            waterUnitPrice: room.property.waterUnitPrice.toString(),
+            services: room.property.services.map((s) => ({
+              name: s.name,
+              unit: s.unit,
+              unitPrice: s.unitPrice.toString(),
+            })),
           }))
         ),
       };

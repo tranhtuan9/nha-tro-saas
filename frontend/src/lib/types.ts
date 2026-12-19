@@ -159,6 +159,7 @@ export interface Room {
   areaM2: string | null;
   basePrice: string;
   status: RoomStatus;
+  amenities: string[];
   description: string | null;
   createdAt: string;
 }
@@ -244,6 +245,7 @@ export interface RoomListItem {
   areaM2: string | null;
   basePrice: string;
   status: RoomStatus;
+  amenities: string[];
   description: string | null;
   createdAt: string;
   propertyName?: string;

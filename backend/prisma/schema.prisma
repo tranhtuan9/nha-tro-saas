@@ -216,6 +216,7 @@ model Room {
   areaM2      Decimal?   @map("area_m2") @db.Decimal(6, 2)
   basePrice   Decimal    @map("base_price") @db.Decimal(12, 0)
   status      RoomStatus @default(AVAILABLE)
+  amenities   String[]   @default([]) @map("amenities")
   description String?    @db.Text
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
 

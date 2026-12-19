@@ -818,7 +818,7 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     });
   });
 
-  describe('Tenant hết hạn gói (Luật 12)', () => {
+  describe('Tenant hết hạn gói', () => {
     it('vẫn chat được; createInvoice confirm -> 403 giữ PROPOSED; setRoomStatus confirm -> 200', async () => {
       fake.push(textReply('Tôi vẫn trả lời được.'));
       const chatRes = await chat(landlordEToken, { message: 'Chào' });
@@ -1344,6 +1344,31 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
       const room = await prismaSystem.room.findUnique({ where: { id: rooms.RCON2 } });
       expect(room?.status).toBe('AVAILABLE');
       expect(svcCleanId).toBeTruthy();
+    });
+
+    it('getRoomDetails lọc được theo tiện nghi (máy lạnh, nội thất) và chặn tham số lạ', async () => {
+      await prismaSystem.room.update({
+        where: { id: rooms.RA },
+        data: { amenities: ['Máy lạnh', 'Nội thất cơ bản'] },
+      });
+
+      fake.push(
+        callTool('getRoomDetails', { keyword: 'máy lạnh' }, 'call-detail-1'),
+        textReply('Phòng có máy lạnh.')
+      );
+      const res = await chat(landlords.main.token, { message: 'Phòng nào có máy lạnh?' });
+      expect(res.status).toBe(200);
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain(code('RA'));
+      expect(serialized).toContain('Máy lạnh');
+
+      fake.push(
+        callTool('getRoomDetails', { tenantId: '00000000-0000-4000-8000-000000000000' }, 'call-detail-2'),
+        textReply('Tham số không hợp lệ.')
+      );
+      const resInvalid = await chat(landlords.main.token, { message: 'Xem phòng' });
+      expect(resInvalid.status).toBe(200);
+      expect(JSON.stringify(fake.requests[3].contents)).toContain('Tham số không hợp lệ');
     });
   });
 });
