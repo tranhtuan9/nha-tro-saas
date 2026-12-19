@@ -1,5 +1,6 @@
 import app from './app';
 import { checkAppDbRole } from './startup/checkDbRole';
+import { startReminderScheduler } from './jobs/reminderJob';
 
 const PORT = process.env.PORT || 4000;
 
@@ -14,6 +15,7 @@ async function start() {
 
   app.listen(PORT, () => {
     console.log(`Server đang chạy tại http://localhost:${PORT}`);
+    startReminderScheduler();
   });
 }
 
