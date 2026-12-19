@@ -227,6 +227,7 @@ type BuiltInvoice = {
   electricityUsage: Prisma.Decimal;
   waterUsage: Prisma.Decimal;
   rentAmount: Prisma.Decimal;
+  proration: { isProrated: boolean; activeDays: number; daysInMonth: number };
   electricityAmount: Prisma.Decimal;
   waterAmount: Prisma.Decimal;
   serviceAmount: Prisma.Decimal;
@@ -235,6 +236,52 @@ type BuiltInvoice = {
   issueDate: Date;
   dueDate: Date;
 };
+
+function computeProratedRent(params: {
+  monthlyRent: Prisma.Decimal;
+  billingYear: number;
+  billingMonth: number;
+  startDate: Date;
+  endDate: Date;
+  enabled: boolean;
+}): {
+  rentAmount: Prisma.Decimal;
+  proration: { isProrated: boolean; activeDays: number; daysInMonth: number };
+} {
+  const { monthlyRent, billingYear, billingMonth, startDate, endDate, enabled } = params;
+  const daysInMonth = new Date(Date.UTC(billingYear, billingMonth, 0)).getUTCDate();
+
+  if (!enabled) {
+    return {
+      rentAmount: monthlyRent,
+      proration: { isProrated: false, activeDays: daysInMonth, daysInMonth },
+    };
+  }
+
+  const startYear = startDate.getUTCFullYear();
+  const startMonth = startDate.getUTCMonth() + 1;
+  const endYear = endDate.getUTCFullYear();
+  const endMonth = endDate.getUTCMonth() + 1;
+
+  const effectiveStartDay =
+    startYear === billingYear && startMonth === billingMonth ? startDate.getUTCDate() : 1;
+  const effectiveEndDay =
+    endYear === billingYear && endMonth === billingMonth ? endDate.getUTCDate() : daysInMonth;
+
+  const activeDays = Math.max(0, effectiveEndDay - effectiveStartDay + 1);
+  if (activeDays >= daysInMonth) {
+    return {
+      rentAmount: monthlyRent,
+      proration: { isProrated: false, activeDays: daysInMonth, daysInMonth },
+    };
+  }
+
+  const rentAmount = roundVnd(monthlyRent.times(activeDays).div(daysInMonth));
+  return {
+    rentAmount,
+    proration: { isProrated: true, activeDays, daysInMonth },
+  };
+}
 
 /**
  * Validate + tính toán hóa đơn (không phân biệt preview/create).
@@ -264,6 +311,7 @@ async function buildInvoiceData(
       renterId: true,
       monthlyRent: true,
       startDate: true,
+      endDate: true,
       status: true,
       room: {
         select: {
@@ -324,7 +372,14 @@ async function buildInvoiceData(
   const waterUnitPrice = contract.room.property.waterUnitPrice;
   const electricityAmount = roundVnd(meterReading.electricityUsage.times(electricityUnitPrice));
   const waterAmount = roundVnd(meterReading.waterUsage.times(waterUnitPrice));
-  const rentAmount = contract.monthlyRent;
+  const { rentAmount, proration } = computeProratedRent({
+    monthlyRent: contract.monthlyRent,
+    billingYear: inputYear,
+    billingMonth: inputMonth,
+    startDate: contract.startDate,
+    endDate: contract.endDate,
+    enabled: Boolean(input.prorateRent),
+  });
 
   // Dịch vụ: chỉ từ danh mục đang hoạt động của nhà trọ của phòng.
   const lineItems: LineItemDraft[] = [];
@@ -391,6 +446,7 @@ async function buildInvoiceData(
     electricityUsage: meterReading.electricityUsage,
     waterUsage: meterReading.waterUsage,
     rentAmount,
+    proration,
     electricityAmount,
     waterAmount,
     serviceAmount,
@@ -412,6 +468,7 @@ function serializeBuiltInvoice(built: BuiltInvoice) {
     electricityUsage: built.electricityUsage.toString(),
     waterUsage: built.waterUsage.toString(),
     rentAmount: built.rentAmount.toString(),
+    proration: built.proration,
     electricityAmount: built.electricityAmount.toString(),
     waterAmount: built.waterAmount.toString(),
     serviceAmount: built.serviceAmount.toString(),
@@ -684,7 +741,7 @@ export async function markInvoicePaid(context: TenantContext, invoiceId: string)
     return serialized;
   });
 
-  // Luật 19: thông báo tạo SAU khi commit, lỗi chỉ ghi log, không làm hỏng nghiệp vụ.
+  // Thông báo tạo SAU khi commit, lỗi chỉ ghi log, không làm hỏng nghiệp vụ.
   if (notifyPayload) {
     const p = notifyPayload as {
       invoiceId: string;

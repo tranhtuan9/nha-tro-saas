@@ -43,6 +43,7 @@ export const createInvoiceSchema = z.object({
       }
     }),
   dueDate: dateOnlySchema.optional(),
+  prorateRent: z.boolean().optional(),
 });
 
 export const invoiceListQuerySchema = z.object({

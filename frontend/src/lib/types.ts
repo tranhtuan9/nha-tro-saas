@@ -353,6 +353,7 @@ export interface InvoiceListItem {
   electricityUnitPrice: string;
   waterUnitPrice: string;
   rentAmount: string;
+  proration?: { isProrated: boolean; activeDays: number; daysInMonth: number };
   electricityAmount: string;
   waterAmount: string;
   serviceAmount: string;
@@ -399,6 +400,7 @@ export interface InvoicePreview {
   electricityUsage?: string;
   waterUsage?: string;
   rentAmount: string;
+  proration?: { isProrated: boolean; activeDays: number; daysInMonth: number };
   electricityAmount: string;
   waterAmount: string;
   serviceAmount: string;
@@ -415,6 +417,7 @@ export interface CreateInvoiceInput {
   billingMonth: string;
   services: { serviceId: string; quantity: number }[];
   dueDate?: string;
+  prorateRent?: boolean;
 }
 
 export type PaymentStatus = "PENDING" | "PAID" | "CANCELLED" | "FAILED";

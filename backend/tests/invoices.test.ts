@@ -982,5 +982,37 @@ describe('Module Hóa đơn (UC18, UC19, UC30) — /api/invoices', () => {
         data: { subscriptionEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) },
       });
     });
+
+    it('Tính tiền phòng Pro-rata cho hợp đồng bắt đầu giữa tháng (15/06 -> 16/30 ngày)', async () => {
+      const midContract = await prismaSystem.contract.findUnique({
+        where: { id: contract['MID'] },
+        select: { roomId: true },
+      });
+      await createReading(tenantAId, midContract!.roomId, '2026-06');
+
+      const previewRes = await request(app)
+        .post('/api/invoices/preview')
+        .set('Authorization', `Bearer ${landlordAToken}`)
+        .send({
+          contractId: contract['MID'],
+          billingMonth: '2026-06',
+          prorateRent: true,
+        });
+      expect(previewRes.status).toBe(200);
+      expect(previewRes.body.data.rentAmount).toBe('1600000');
+      expect(previewRes.body.data.proration).toEqual({
+        isProrated: true,
+        activeDays: 16,
+        daysInMonth: 30,
+      });
+
+      const createRes = await postInvoice(landlordAToken, {
+        contractId: contract['MID'],
+        billingMonth: '2026-06',
+        prorateRent: true,
+      });
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.data.rentAmount).toBe('1600000');
+    });
   });
 });
