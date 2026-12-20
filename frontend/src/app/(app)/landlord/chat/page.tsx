@@ -173,7 +173,7 @@ export default function LandlordChatPage() {
       <PageHeader
         breadcrumb="Chủ nhà trọ / Tin nhắn"
         title="Tin nhắn với người thuê"
-        description="Trao đổi trực tiếp tức thì (SSE), gửi ảnh và chia sẻ nhanh thẻ hóa đơn/hợp đồng."
+        description="Trao đổi trực tiếp tức thì, gửi ảnh và chia sẻ nhanh thẻ hóa đơn, hợp đồng."
       />
 
       {error && <Alert tone="error">{error}</Alert>}

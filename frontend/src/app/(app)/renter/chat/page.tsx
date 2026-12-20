@@ -97,7 +97,7 @@ export default function RenterChatPage() {
       <PageHeader
         breadcrumb="Người thuê phòng / Nhắn tin chủ trọ"
         title="Nhắn tin với chủ trọ"
-        description="Trao đổi trực tiếp tức thì (SSE) và gửi ảnh chụp sự cố, đồng hồ cho chủ nhà trọ."
+        description="Trao đổi trực tiếp tức thì và gửi ảnh chụp sự cố, đồng hồ cho chủ nhà trọ."
       />
 
       {error && <Alert tone="error">{error}</Alert>}
