@@ -1023,15 +1023,15 @@ export default function MetersServicesPage() {
             {sheetRows.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" onClick={handleExportStyledExcel}>
-                  Xuất Excel (.xlsx)
+                  Xuất Excel
                 </Button>
                 {canCreate && (
                   <>
                     <Button variant="secondary" onClick={handleDownloadTemplateXlsx}>
-                      Tải mẫu (.xlsx)
+                      Tải mẫu Excel
                     </Button>
                     <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-white px-3 text-sm font-medium text-ink hover:bg-surface-muted">
-                      Nhập Excel (.xlsx/.csv)
+                      Nhập Excel
                       <input
                         type="file"
                         accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"

@@ -67,6 +67,10 @@ function nextOrderCode(): bigint {
 
 async function resetDatabase(): Promise<void> {
   await prisma.$transaction([
+    prisma.chatMessage.deleteMany(),
+    prisma.chatThread.deleteMany(),
+    prisma.aiMessage.deleteMany(),
+    prisma.aiConversation.deleteMany(),
     prisma.passwordResetToken.deleteMany(),
     prisma.invoiceLineItem.deleteMany(),
     prisma.payment.deleteMany(),
@@ -1453,6 +1457,102 @@ async function main(): Promise<void> {
     status: AuditStatus.CONFIRMED,
     createdAt: addDays(today, -2),
     confirmedAt: addDays(today, -2),
+  });
+
+  // Phòng P205 + hợp đồng bắt đầu từ ngày 15 tháng hiện tại (dùng demo tính tiền phòng Pro-rata & xuất PDF/Excel)
+  const room205 = await createRoom({
+    property: binhProperty2,
+    roomCode: 'P205',
+    areaM2: 26,
+    basePrice: 3100000,
+    status: RoomStatus.OCCUPIED,
+    amenities: ['Máy lạnh', 'Nội thất đầy đủ', 'Ban công'],
+    description: 'Phòng mới nhận giữa tháng (demo Pro-rata)',
+  });
+  const midMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 15));
+  const midMonthEnd = new Date(Date.UTC(today.getUTCFullYear() + 1, today.getUTCMonth(), 14));
+  await prisma.contract.create({
+    data: {
+      tenantId: binhMinh.id,
+      roomId: room205.id,
+      renterId: em.id,
+      startDate: midMonthStart,
+      endDate: midMonthEnd,
+      monthlyRent: 3100000,
+      deposit: 3100000,
+      status: ContractStatus.ACTIVE,
+      terms: 'Hợp đồng nhận phòng giữa tháng, áp dụng tính tiền phòng theo số ngày ở thực tế (Pro-rata).',
+    },
+  });
+  await prisma.meterReading.create({
+    data: {
+      tenantId: binhMinh.id,
+      roomId: room205.id,
+      billingMonth: monthStart(0),
+      electricityIndex: 1050,
+      waterIndex: 55,
+      electricityUsage: 50,
+      waterUsage: 3,
+      createdAt: monthStart(0),
+    },
+  });
+
+  // Dữ liệu Chat mẫu giữa Chủ trọ (nguyenvanbinh) và Người thuê (tranthanhbinh, nguyenhoaian)
+  const chatThreadBinh = await prisma.chatThread.create({
+    data: {
+      tenantId: binhMinh.id,
+      landlordId: binhLandlord.id,
+      renterId: binh.id,
+      lastMessageAt: minutesAgo(10),
+    },
+  });
+  await prisma.chatMessage.createMany({
+    data: [
+      {
+        tenantId: binhMinh.id,
+        threadId: chatThreadBinh.id,
+        senderId: binhLandlord.id,
+        content: 'Chào Bình, tháng này phòng P102 đã chốt xong chỉ số điện nước rồi nhé.',
+        isRead: true,
+        createdAt: minutesAgo(30),
+      },
+      {
+        tenantId: binhMinh.id,
+        threadId: chatThreadBinh.id,
+        senderId: binh.id,
+        content: 'Dạ em cảm ơn anh, lát em mở mục Hóa đơn quét mã payOS thanh toán luôn ạ!',
+        isRead: false,
+        createdAt: minutesAgo(10),
+      },
+    ],
+  });
+
+  const chatThreadAn = await prisma.chatThread.create({
+    data: {
+      tenantId: binhMinh.id,
+      landlordId: binhLandlord.id,
+      renterId: an.id,
+      lastMessageAt: minutesAgo(90),
+    },
+  });
+  await prisma.chatMessage.create({
+    data: {
+      tenantId: binhMinh.id,
+      threadId: chatThreadAn.id,
+      senderId: binhLandlord.id,
+      content: 'Gửi An hóa đơn kỳ này của phòng P101 nhé.',
+      cardType: 'INVOICE',
+      cardData: {
+        id: invoiceAnCurrent.id,
+        billingMonth: monthStart(0).toISOString().slice(0, 7),
+        totalAmount: invoiceAnCurrent.totalAmount.toString(),
+        status: invoiceAnCurrent.status,
+        dueDate: invoiceAnCurrent.dueDate.toISOString().slice(0, 10),
+        roomCode: 'P101',
+      },
+      isRead: true,
+      createdAt: minutesAgo(90),
+    },
   });
 
   console.log('Đã tạo lại toàn bộ dữ liệu demo.');
