@@ -65,7 +65,8 @@ export function printInvoicePdf(detail: InvoiceDetail): void {
     th { background: #f1f5f9; text-align: left; font-size: 12px; text-transform: uppercase; }
     .total { font-size: 15px; font-weight: 700; background: #eff6ff; }
     .footer { margin-top: 28px; display: flex; justify-content: space-between; font-size: 12px; color: #475569; }
-    @media print { body { margin: 16px; } }
+    @page { size: A4; margin: 0; }
+    @media print { body { margin: 0; padding: 18mm; } }
   </style>
 </head>
 <body>
