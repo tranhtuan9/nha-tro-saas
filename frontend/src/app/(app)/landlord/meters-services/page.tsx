@@ -17,7 +17,7 @@ import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { currentBillingMonth, formatBillingMonth, formatCurrency, shiftBillingMonth } from "@/lib/format";
-import { downloadStyledExcel, parseSpreadsheet } from "@/lib/csv";
+import { downloadStyledExcel, parseSpreadsheetFile } from "@/lib/csv";
 import { usePagedList } from "@/lib/use-paged-list";
 import type { MeterSheetResponse, MeterSheetRow, Property, ServiceItem } from "@/lib/types";
 import useSWR from "swr";
@@ -508,10 +508,10 @@ export default function MetersServicesPage() {
     setSaveErrors([]);
   }
 
-  function handleDownloadTemplateXls() {
+  function handleDownloadTemplateXlsx() {
     if (sheetRows.length === 0) return;
     downloadStyledExcel({
-      filename: `mau-chi-so-${billingMonth}.xls`,
+      filename: `mau-chi-so-${billingMonth}.xlsx`,
       title: `MẪU NHẬP CHỈ SỐ ĐIỆN NƯỚC - KỲ ${formatBillingMonth(billingMonth)}`,
       subtitle: `${selectedProperty?.name ?? ""} · Điền số mới vào 2 cột "Chỉ số điện mới" và "Chỉ số nước mới" rồi nhập lại vào hệ thống.`,
       columns: [
@@ -573,7 +573,7 @@ export default function MetersServicesPage() {
     });
 
     downloadStyledExcel({
-      filename: `bang-chi-so-${billingMonth}.xls`,
+      filename: `bang-chi-so-${billingMonth}.xlsx`,
       title: `BẢNG CHỈ SỐ ĐIỆN NƯỚC - KỲ ${formatBillingMonth(billingMonth)}`,
       subtitle: `${selectedProperty?.name ?? ""} · Đơn giá: Điện ${elecPrice.toLocaleString("vi-VN")} đ/kWh, Nước ${waterPrice.toLocaleString("vi-VN")} đ/m³`,
       columns: [
@@ -609,8 +609,7 @@ export default function MetersServicesPage() {
     event.target.value = "";
     if (!file) return;
 
-    const text = await file.text();
-    const matrix = parseSpreadsheet(text);
+    const matrix = await parseSpreadsheetFile(file);
     if (matrix.length < 2) {
       notifyApp({ tone: "error", message: "File Excel trống hoặc thiếu dữ liệu" });
       return;
@@ -1024,18 +1023,18 @@ export default function MetersServicesPage() {
             {sheetRows.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" onClick={handleExportStyledExcel}>
-                  Xuất Excel (.xls)
+                  Xuất Excel (.xlsx)
                 </Button>
                 {canCreate && (
                   <>
-                    <Button variant="secondary" onClick={handleDownloadTemplateXls}>
-                      Tải mẫu (.xls)
+                    <Button variant="secondary" onClick={handleDownloadTemplateXlsx}>
+                      Tải mẫu (.xlsx)
                     </Button>
                     <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-white px-3 text-sm font-medium text-ink hover:bg-surface-muted">
-                      Nhập Excel (.xls/.csv)
+                      Nhập Excel (.xlsx/.csv)
                       <input
                         type="file"
-                        accept=".xls,.csv,text/csv,application/vnd.ms-excel"
+                        accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                         className="hidden"
                         onChange={(e) => void handleImportExcel(e)}
                       />

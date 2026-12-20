@@ -766,7 +766,7 @@ export default function InvoicesPage() {
                   const totalAll = invoicesList.rows.reduce((s, i) => s + Number(i.totalAmount), 0);
 
                   downloadStyledExcel({
-                    filename: `hoa-don-${month || "tat-ca"}.xls`,
+                    filename: `hoa-don-${month || "tat-ca"}.xlsx`,
                     title: `BẢNG KÊ HÓA ĐƠN TIỀN PHÒNG${month ? ` - KỲ ${formatBillingMonth(month)}` : ""}`,
                     subtitle: `Tổng số: ${invoicesList.rows.length} hóa đơn`,
                     columns: [
