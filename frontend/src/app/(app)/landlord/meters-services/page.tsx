@@ -17,7 +17,7 @@ import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { currentBillingMonth, formatBillingMonth, formatCurrency, shiftBillingMonth } from "@/lib/format";
-import { downloadCsv, parseCsv } from "@/lib/csv";
+import { downloadCsv, downloadStyledExcel, parseCsv } from "@/lib/csv";
 import { usePagedList } from "@/lib/use-paged-list";
 import type { MeterSheetResponse, MeterSheetRow, Property, ServiceItem } from "@/lib/types";
 import useSWR from "swr";
@@ -527,6 +527,79 @@ export default function MetersServicesPage() {
     downloadCsv(`chi-so-${billingMonth}.csv`, headers, rows);
   }
 
+  function handleExportStyledExcel() {
+    if (sheetRows.length === 0) return;
+    const elecPrice = Number(selectedProperty?.electricityUnitPrice ?? 0);
+    const waterPrice = Number(selectedProperty?.waterUnitPrice ?? 0);
+    let totalElecUsage = 0;
+    let totalWaterUsage = 0;
+    let totalEstimated = 0;
+
+    const rows = sheetRows.map((row) => {
+      const usage = computeUsage(row, drafts[row.roomId]);
+      const elecUsage = usage.electricity !== null && usage.electricity > 0 ? usage.electricity : 0;
+      const waterUsage = usage.water !== null && usage.water > 0 ? usage.water : 0;
+      const estimated = Math.round(elecUsage * elecPrice + waterUsage * waterPrice);
+      totalElecUsage += elecUsage;
+      totalWaterUsage += waterUsage;
+      totalEstimated += estimated;
+
+      const elecNew = drafts[row.roomId]?.electricityIndex ?? row.current?.electricityIndex ?? "";
+      const waterNew = drafts[row.roomId]?.waterIndex ?? row.current?.waterIndex ?? "";
+      const statusText = row.locked
+        ? "Đã lập hóa đơn"
+        : row.current
+          ? row.anomaly
+            ? "Đã ghi (Bất thường)"
+            : "Đã ghi"
+          : "Chưa nhập";
+
+      return [
+        row.roomCode,
+        row.renter?.fullName ?? "Trống",
+        row.previous?.electricityIndex ?? "",
+        elecNew,
+        usage.electricity !== null ? elecUsage : "",
+        row.previous?.waterIndex ?? "",
+        waterNew,
+        usage.water !== null ? waterUsage : "",
+        usage.electricity !== null || usage.water !== null ? estimated : "",
+        statusText,
+      ];
+    });
+
+    downloadStyledExcel({
+      filename: `bang-chi-so-${billingMonth}.xls`,
+      title: `BẢNG CHỈ SỐ ĐIỆN NƯỚC - KỲ ${formatBillingMonth(billingMonth)}`,
+      subtitle: `${selectedProperty?.name ?? ""} · Đơn giá: Điện ${elecPrice.toLocaleString("vi-VN")} đ/kWh, Nước ${waterPrice.toLocaleString("vi-VN")} đ/m³`,
+      columns: [
+        { header: "Phòng", align: "center", widthPx: 75 },
+        { header: "Người thuê", align: "left", widthPx: 170 },
+        { header: "Điện cũ", align: "right", widthPx: 90 },
+        { header: "Điện mới", align: "right", widthPx: 90 },
+        { header: "Tiêu thụ (kWh)", align: "right", widthPx: 110 },
+        { header: "Nước cũ", align: "right", widthPx: 90 },
+        { header: "Nước mới", align: "right", widthPx: 90 },
+        { header: "Tiêu thụ (m³)", align: "right", widthPx: 105 },
+        { header: "Tiền tạm tính", align: "right", format: "currency", widthPx: 125 },
+        { header: "Trạng thái", align: "center", widthPx: 135 },
+      ],
+      rows,
+      summaryRow: [
+        "",
+        "TỔNG CỘNG",
+        "",
+        "",
+        totalElecUsage,
+        "",
+        "",
+        totalWaterUsage,
+        totalEstimated,
+        "",
+      ],
+    });
+  }
+
   async function handleImportCsv(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -924,20 +997,27 @@ export default function MetersServicesPage() {
                 <option value="missing">Chưa nhập ({sheetRows.length - enteredCount})</option>
               </Select>
             </div>
-            {canCreate && sheetRows.length > 0 && (
+            {sheetRows.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="secondary" onClick={handleDownloadTemplateCsv}>
-                  Tải mẫu Excel
+                <Button variant="secondary" onClick={handleExportStyledExcel}>
+                  Xuất Excel (.xls)
                 </Button>
-                <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-white px-3 text-sm font-medium text-ink hover:bg-surface-muted">
-                  Nhập Excel (.csv)
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    className="hidden"
-                    onChange={(e) => void handleImportCsv(e)}
-                  />
-                </label>
+                {canCreate && (
+                  <>
+                    <Button variant="secondary" onClick={handleDownloadTemplateCsv}>
+                      Tải mẫu (.csv)
+                    </Button>
+                    <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-white px-3 text-sm font-medium text-ink hover:bg-surface-muted">
+                      Nhập Excel (.csv)
+                      <input
+                        type="file"
+                        accept=".csv,text/csv"
+                        className="hidden"
+                        onChange={(e) => void handleImportCsv(e)}
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             )}
           </FilterBar>
