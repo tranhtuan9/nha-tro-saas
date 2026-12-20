@@ -30,7 +30,7 @@ import { MonthPicker } from "@/components/ui/MonthPicker";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { useAuth } from "@/lib/auth-context";
-import { downloadCsv } from "@/lib/csv";
+import { downloadStyledExcel } from "@/lib/csv";
 import { printInvoicePdf } from "@/lib/print-invoice";
 import {
   currentBillingMonth,
@@ -759,36 +759,59 @@ export default function InvoicesPage() {
                 variant="secondary"
                 className="h-9 px-3.5 text-xs font-semibold"
                 onClick={() => {
-                  const headers = [
-                    "Phòng",
-                    "Nhà trọ",
-                    "Người thuê",
-                    "Kỳ",
-                    "Tiền phòng",
-                    "Tiền điện",
-                    "Tiền nước",
-                    "Dịch vụ",
-                    "Tổng cộng",
-                    "Trạng thái",
-                    "Hạn thanh toán",
-                  ];
-                  const rows = invoicesList.rows.map((inv) => [
-                    inv.room.roomCode,
-                    inv.room.propertyName,
-                    inv.renter.fullName,
-                    formatBillingMonth(inv.billingMonth),
-                    inv.rentAmount,
-                    inv.electricityAmount,
-                    inv.waterAmount,
-                    inv.serviceAmount,
-                    inv.totalAmount,
-                    INVOICE_STATUS_LABEL[inv.status],
-                    formatDate(inv.dueDate),
-                  ]);
-                  downloadCsv(`hoa-don-${month || "tat-ca"}.csv`, headers, rows);
+                  const totalRent = invoicesList.rows.reduce((s, i) => s + Number(i.rentAmount), 0);
+                  const totalElec = invoicesList.rows.reduce((s, i) => s + Number(i.electricityAmount), 0);
+                  const totalWater = invoicesList.rows.reduce((s, i) => s + Number(i.waterAmount), 0);
+                  const totalSvc = invoicesList.rows.reduce((s, i) => s + Number(i.serviceAmount), 0);
+                  const totalAll = invoicesList.rows.reduce((s, i) => s + Number(i.totalAmount), 0);
+
+                  downloadStyledExcel({
+                    filename: `hoa-don-${month || "tat-ca"}.xls`,
+                    title: `BẢNG KÊ HÓA ĐƠN TIỀN PHÒNG${month ? ` - KỲ ${formatBillingMonth(month)}` : ""}`,
+                    subtitle: `Tổng số: ${invoicesList.rows.length} hóa đơn`,
+                    columns: [
+                      { header: "Phòng", align: "center", widthPx: 75 },
+                      { header: "Nhà trọ", align: "left", widthPx: 145 },
+                      { header: "Người thuê", align: "left", widthPx: 170 },
+                      { header: "Kỳ", align: "center", widthPx: 85 },
+                      { header: "Tiền phòng", align: "right", format: "currency", widthPx: 115 },
+                      { header: "Tiền điện", align: "right", format: "currency", widthPx: 105 },
+                      { header: "Tiền nước", align: "right", format: "currency", widthPx: 105 },
+                      { header: "Dịch vụ", align: "right", format: "currency", widthPx: 100 },
+                      { header: "Tổng cộng", align: "right", format: "currency", widthPx: 125 },
+                      { header: "Trạng thái", align: "center", widthPx: 130 },
+                      { header: "Hạn thanh toán", align: "center", widthPx: 120 },
+                    ],
+                    rows: invoicesList.rows.map((inv) => [
+                      inv.room.roomCode,
+                      inv.room.propertyName,
+                      inv.renter.fullName,
+                      formatBillingMonth(inv.billingMonth),
+                      inv.rentAmount,
+                      inv.electricityAmount,
+                      inv.waterAmount,
+                      inv.serviceAmount,
+                      inv.totalAmount,
+                      INVOICE_STATUS_LABEL[inv.status],
+                      formatDate(inv.dueDate),
+                    ]),
+                    summaryRow: [
+                      "",
+                      "",
+                      "TỔNG CỘNG",
+                      "",
+                      totalRent,
+                      totalElec,
+                      totalWater,
+                      totalSvc,
+                      totalAll,
+                      "",
+                      "",
+                    ],
+                  });
                 }}
               >
-                Xuất Excel (.csv)
+                Xuất Excel
               </Button>
             )}
             {canCreate && (
