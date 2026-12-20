@@ -1,6 +1,8 @@
-import { ContractStatus, UserRole } from '@prisma/client';
+import { ContractStatus, InvoiceStatus, Prisma, UserRole } from '@prisma/client';
 import { getTenantDb, prismaSystem, type TenantContext } from '../../lib/db';
 import { ApiError } from '../../lib/ApiError';
+import { saveChatImages } from '../../lib/uploads';
+import { emitChatEvent } from './events';
 import type { MessageListQuery, OpenThreadInput, SendMessageInput } from './schema';
 
 function requireUserId(context: TenantContext): string {
@@ -45,7 +47,7 @@ export async function listThreads(context: TenantContext) {
         messages: {
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { id: true, content: true, senderId: true, createdAt: true },
+          select: { id: true, content: true, attachmentUrls: true, cardType: true, senderId: true, createdAt: true },
         },
       },
     });
@@ -66,7 +68,7 @@ export async function listThreads(context: TenantContext) {
           messages: {
             orderBy: { createdAt: 'desc' },
             take: 1,
-            select: { id: true, content: true, senderId: true, createdAt: true },
+            select: { id: true, content: true, attachmentUrls: true, cardType: true, senderId: true, createdAt: true },
           },
         },
       });
@@ -85,7 +87,18 @@ export async function listThreads(context: TenantContext) {
         roomCode: null,
         propertyName: null,
         lastMessageAt: thread.lastMessageAt,
-        lastMessage: thread.messages[0] ?? null,
+        lastMessage: thread.messages[0]
+          ? {
+              ...thread.messages[0],
+              content:
+                thread.messages[0].content ||
+                (thread.messages[0].cardType === 'INVOICE'
+                  ? '[Thẻ hóa đơn]'
+                  : thread.messages[0].cardType === 'CONTRACT'
+                    ? '[Thẻ hợp đồng]'
+                    : '[Hình ảnh]'),
+            }
+          : null,
         unreadCount,
       },
     ];
@@ -115,7 +128,7 @@ export async function listThreads(context: TenantContext) {
       messages: {
         orderBy: { createdAt: 'desc' },
         take: 1,
-        select: { id: true, content: true, senderId: true, createdAt: true },
+        select: { id: true, content: true, attachmentUrls: true, cardType: true, senderId: true, createdAt: true },
       },
     },
   });
@@ -137,7 +150,18 @@ export async function listThreads(context: TenantContext) {
       roomCode: activeContract?.room.roomCode ?? null,
       propertyName: activeContract?.room.property.name ?? null,
       lastMessageAt: t.lastMessageAt,
-      lastMessage: t.messages[0] ?? null,
+      lastMessage: t.messages[0]
+        ? {
+            ...t.messages[0],
+            content:
+              t.messages[0].content ||
+              (t.messages[0].cardType === 'INVOICE'
+                ? '[Thẻ hóa đơn]'
+                : t.messages[0].cardType === 'CONTRACT'
+                  ? '[Thẻ hợp đồng]'
+                  : '[Hình ảnh]'),
+          }
+        : null,
       unreadCount: unreadByThread.get(t.id) ?? 0,
     };
   });
@@ -183,7 +207,7 @@ export async function openThreadForLandlord(context: TenantContext, input: OpenT
       messages: {
         orderBy: { createdAt: 'desc' },
         take: 1,
-        select: { id: true, content: true, senderId: true, createdAt: true },
+        select: { id: true, content: true, attachmentUrls: true, cardType: true, senderId: true, createdAt: true },
       },
     },
   });
@@ -203,7 +227,7 @@ export async function openThreadForLandlord(context: TenantContext, input: OpenT
         messages: {
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { id: true, content: true, senderId: true, createdAt: true },
+          select: { id: true, content: true, attachmentUrls: true, cardType: true, senderId: true, createdAt: true },
         },
       },
     });
@@ -246,12 +270,84 @@ export async function listMessages(
       threadId: true,
       senderId: true,
       content: true,
+      attachmentUrls: true,
+      cardType: true,
+      cardData: true,
       isRead: true,
       createdAt: true,
     },
   });
 
   return rows.reverse();
+}
+
+export async function getUnreadCount(context: TenantContext) {
+  const db = getTenantDb(context);
+  const userId = requireUserId(context);
+  const unreadCount = await db.chatMessage.count({
+    where: { senderId: { not: userId }, isRead: false },
+  });
+  return { unreadCount };
+}
+
+export async function getShareOptions(context: TenantContext, threadId: string) {
+  const db = getTenantDb(context);
+  const thread = await db.chatThread.findUnique({
+    where: { id: threadId },
+    select: { id: true, renterId: true },
+  });
+  if (!thread) {
+    throw ApiError.notFound('THREAD_NOT_FOUND', 'Không tìm thấy cuộc trò chuyện');
+  }
+
+  const [invoices, contracts] = await Promise.all([
+    db.invoice.findMany({
+      where: { contract: { renterId: thread.renterId }, status: { not: InvoiceStatus.CANCELLED } },
+      orderBy: [{ billingMonth: 'desc' }, { createdAt: 'desc' }],
+      take: 6,
+      select: {
+        id: true,
+        billingMonth: true,
+        totalAmount: true,
+        status: true,
+        dueDate: true,
+        contract: { select: { room: { select: { roomCode: true } } } },
+      },
+    }),
+    db.contract.findMany({
+      where: { renterId: thread.renterId },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 3,
+      select: {
+        id: true,
+        monthlyRent: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+        room: { select: { roomCode: true, property: { select: { name: true } } } },
+      },
+    }),
+  ]);
+
+  return {
+    invoices: invoices.map((inv) => ({
+      id: inv.id,
+      billingMonth: inv.billingMonth.toISOString().slice(0, 7),
+      totalAmount: inv.totalAmount.toString(),
+      status: inv.status,
+      dueDate: inv.dueDate.toISOString().slice(0, 10),
+      roomCode: inv.contract.room.roomCode,
+    })),
+    contracts: contracts.map((c) => ({
+      id: c.id,
+      roomCode: c.room.roomCode,
+      propertyName: c.room.property.name,
+      monthlyRent: c.monthlyRent.toString(),
+      startDate: c.startDate.toISOString().slice(0, 10),
+      endDate: c.endDate.toISOString().slice(0, 10),
+      status: c.status,
+    })),
+  };
 }
 
 export async function sendMessage(
@@ -261,14 +357,74 @@ export async function sendMessage(
 ) {
   const db = getTenantDb(context);
   const senderId = requireUserId(context);
+  const prefix = context.role === UserRole.RENTER ? 'renter' : 'landlord';
+  const attachmentUrls = await saveChatImages(input.attachments ?? [], prefix);
 
-  return db.tenantTransaction(async (tx) => {
+  const created = await db.tenantTransaction(async (tx) => {
     const thread = await tx.chatThread.findUnique({
       where: { id: threadId },
-      select: { id: true },
+      select: { id: true, landlordId: true, renterId: true },
     });
     if (!thread) {
       throw ApiError.notFound('THREAD_NOT_FOUND', 'Không tìm thấy cuộc trò chuyện');
+    }
+
+    let cardType: string | null = null;
+    let cardData: Prisma.InputJsonValue | undefined;
+
+    if (input.card) {
+      if (context.role !== UserRole.LANDLORD) {
+        throw ApiError.forbidden('FORBIDDEN', 'Chỉ chủ trọ mới được gửi thẻ hóa đơn/hợp đồng');
+      }
+      cardType = input.card.type;
+      if (input.card.type === 'INVOICE') {
+        const inv = await tx.invoice.findFirst({
+          where: { id: input.card.id, contract: { renterId: thread.renterId } },
+          select: {
+            id: true,
+            billingMonth: true,
+            totalAmount: true,
+            status: true,
+            dueDate: true,
+            contract: { select: { room: { select: { roomCode: true } } } },
+          },
+        });
+        if (!inv) {
+          throw ApiError.notFound('INVOICE_NOT_FOUND', 'Không tìm thấy hóa đơn của người thuê này');
+        }
+        cardData = {
+          id: inv.id,
+          billingMonth: inv.billingMonth.toISOString().slice(0, 7),
+          totalAmount: inv.totalAmount.toString(),
+          status: inv.status,
+          dueDate: inv.dueDate.toISOString().slice(0, 10),
+          roomCode: inv.contract.room.roomCode,
+        };
+      } else {
+        const contract = await tx.contract.findFirst({
+          where: { id: input.card.id, renterId: thread.renterId },
+          select: {
+            id: true,
+            monthlyRent: true,
+            startDate: true,
+            endDate: true,
+            status: true,
+            room: { select: { roomCode: true, property: { select: { name: true } } } },
+          },
+        });
+        if (!contract) {
+          throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp đồng của người thuê này');
+        }
+        cardData = {
+          id: contract.id,
+          roomCode: contract.room.roomCode,
+          propertyName: contract.room.property.name,
+          monthlyRent: contract.monthlyRent.toString(),
+          startDate: contract.startDate.toISOString().slice(0, 10),
+          endDate: contract.endDate.toISOString().slice(0, 10),
+          status: contract.status,
+        };
+      }
     }
 
     const message = await tx.chatMessage.create({
@@ -277,12 +433,18 @@ export async function sendMessage(
         threadId,
         senderId,
         content: input.content,
+        attachmentUrls,
+        cardType,
+        ...(cardData !== undefined ? { cardData } : {}),
       },
       select: {
         id: true,
         threadId: true,
         senderId: true,
         content: true,
+        attachmentUrls: true,
+        cardType: true,
+        cardData: true,
         isRead: true,
         createdAt: true,
       },
@@ -293,8 +455,16 @@ export async function sendMessage(
       data: { lastMessageAt: message.createdAt },
     });
 
-    return message;
+    return { message, participants: [thread.landlordId, thread.renterId] };
   });
+
+  emitChatEvent(context.tenantId, created.participants, {
+    type: 'new_message',
+    threadId,
+    senderId,
+  });
+
+  return created.message;
 }
 
 export async function markThreadRead(context: TenantContext, threadId: string) {
@@ -303,7 +473,7 @@ export async function markThreadRead(context: TenantContext, threadId: string) {
 
   const thread = await db.chatThread.findUnique({
     where: { id: threadId },
-    select: { id: true },
+    select: { id: true, landlordId: true, renterId: true },
   });
   if (!thread) {
     throw ApiError.notFound('THREAD_NOT_FOUND', 'Không tìm thấy cuộc trò chuyện');
@@ -313,6 +483,13 @@ export async function markThreadRead(context: TenantContext, threadId: string) {
     where: { threadId, senderId: { not: userId }, isRead: false },
     data: { isRead: true },
   });
+
+  if (result.count > 0) {
+    emitChatEvent(context.tenantId, [thread.landlordId, thread.renterId], {
+      type: 'thread_read',
+      threadId,
+    });
+  }
 
   return { updatedCount: result.count };
 }

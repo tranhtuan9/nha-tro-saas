@@ -498,13 +498,16 @@ model ChatThread {
 }
 
 model ChatMessage {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.Uuid
-  threadId  String   @map("thread_id") @db.Uuid
-  senderId  String   @map("sender_id") @db.Uuid
-  content   String   @db.Text
-  isRead    Boolean  @default(false) @map("is_read")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  threadId       String   @map("thread_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  content        String   @db.Text
+  attachmentUrls String[] @default([]) @map("attachment_urls")
+  cardType       String?  @map("card_type") @db.VarChar(20)
+  cardData       Json?    @map("card_data")
+  isRead         Boolean  @default(false) @map("is_read")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   tenant Tenant     @relation(fields: [tenantId], references: [id])
   thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)

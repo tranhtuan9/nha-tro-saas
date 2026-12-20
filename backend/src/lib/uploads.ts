@@ -4,7 +4,6 @@ import path from 'path';
 import { ApiError } from './ApiError';
 
 export const UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads');
-const SUPPORT_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'support');
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB / ảnh
 
@@ -16,13 +15,9 @@ const MIME_TO_EXT: Record<string, string> = {
 };
 
 const DATA_URL_REGEX = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
-const EXISTING_UPLOAD_REGEX = /^\/uploads\/support\/[a-z]+-[0-9a-f-]+\.(?:jpg|png|webp)$/;
 
-/**
- * Lưu tối đa 3 ảnh đính kèm cho phản ánh xuống đĩa (backend/uploads/support/)
- * và trả về đường dẫn tương đối (/uploads/support/<file>).
- */
-export async function saveSupportImages(
+async function saveImagesToFolder(
+  folder: 'support' | 'chat',
   items: string[],
   prefix: 'renter' | 'landlord'
 ): Promise<string[]> {
@@ -31,12 +26,14 @@ export async function saveSupportImages(
     throw ApiError.badRequest('TOO_MANY_IMAGES', `Chỉ được đính kèm tối đa ${MAX_IMAGES} ảnh`);
   }
 
-  await fs.mkdir(SUPPORT_UPLOADS_DIR, { recursive: true });
+  const targetDir = path.join(UPLOADS_ROOT, folder);
+  const existingRegex = new RegExp(`^\\/uploads\\/${folder}\\/[a-z]+-[0-9a-f-]+\\.(?:jpg|png|webp)$`);
+  await fs.mkdir(targetDir, { recursive: true });
   const savedUrls: string[] = [];
 
   for (const raw of items) {
     const trimmed = raw.trim();
-    if (EXISTING_UPLOAD_REGEX.test(trimmed)) {
+    if (existingRegex.test(trimmed)) {
       savedUrls.push(trimmed);
       continue;
     }
@@ -60,9 +57,31 @@ export async function saveSupportImages(
     }
 
     const filename = `${prefix}-${crypto.randomUUID()}.${ext}`;
-    await fs.writeFile(path.join(SUPPORT_UPLOADS_DIR, filename), buffer);
-    savedUrls.push(`/uploads/support/${filename}`);
+    await fs.writeFile(path.join(targetDir, filename), buffer);
+    savedUrls.push(`/uploads/${folder}/${filename}`);
   }
 
   return savedUrls;
+}
+
+/**
+ * Lưu tối đa 3 ảnh đính kèm cho phản ánh xuống đĩa (backend/uploads/support/)
+ * và trả về đường dẫn tương đối (/uploads/support/<file>).
+ */
+export async function saveSupportImages(
+  items: string[],
+  prefix: 'renter' | 'landlord'
+): Promise<string[]> {
+  return saveImagesToFolder('support', items, prefix);
+}
+
+/**
+ * Lưu tối đa 3 ảnh đính kèm cho tin nhắn chat xuống đĩa (backend/uploads/chat/)
+ * và trả về đường dẫn tương đối (/uploads/chat/<file>).
+ */
+export async function saveChatImages(
+  items: string[],
+  prefix: 'renter' | 'landlord'
+): Promise<string[]> {
+  return saveImagesToFolder('chat', items, prefix);
 }

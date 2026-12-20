@@ -2,21 +2,35 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import useSWR from "swr";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { NotificationBell } from "@/components/NotificationBell";
 import { SubscriptionBanner } from "@/components/SubscriptionBanner";
+import { useChatStream } from "@/components/ChatHelpers";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/lib/auth-context";
 import { getInitials } from "@/lib/format";
 import { getNavForRole, ROLE_LABELS, type NavItem } from "@/lib/navigation";
+import type { ApiEnvelope } from "@/lib/types";
 
 const OVERVIEW_SUBPATHS: Record<string, string[]> = {
   "/renter/overview": ["/renter/contract", "/renter/meter-readings"],
 };
 
-function NavLinks({ nav, pathname, onNavigate }: { nav: NavItem[]; pathname: string; onNavigate?: () => void }) {
+function NavLinks({
+  nav,
+  pathname,
+  unreadChatCount,
+  onNavigate,
+}: {
+  nav: NavItem[];
+  pathname: string;
+  unreadChatCount: number;
+  onNavigate?: () => void;
+}) {
   return (
     <nav className="space-y-1 px-3 py-4">
       {nav.map((item) => {
@@ -25,6 +39,7 @@ function NavLinks({ nav, pathname, onNavigate }: { nav: NavItem[]; pathname: str
           pathname === item.href ||
           pathname.startsWith(`${item.href}/`) ||
           subpaths.includes(pathname);
+        const showChatBadge = item.icon === "chat" && unreadChatCount > 0;
         return (
           <Link
             key={item.href}
@@ -41,7 +56,12 @@ function NavLinks({ nav, pathname, onNavigate }: { nav: NavItem[]; pathname: str
               <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-primary" />
             )}
             <Icon name={item.icon} className="h-5 w-5 shrink-0" />
-            <span className="truncate">{item.label}</span>
+            <span className="flex-1 truncate">{item.label}</span>
+            {showChatBadge && (
+              <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                {unreadChatCount > 99 ? "99+" : unreadChatCount}
+              </span>
+            )}
           </Link>
         );
       })}
@@ -83,9 +103,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const isChatUser = user?.role === "LANDLORD" || user?.role === "RENTER";
+  const unreadSwr = useSWR<{ unreadCount: number }>(
+    isChatUser ? "/chat/unread-count" : null,
+    async (url: string) => {
+      const res = await api.get<ApiEnvelope<{ unreadCount: number }>>(url);
+      return res.data.data;
+    },
+    { revalidateOnFocus: true }
+  );
+
+  const handleChatEvent = useCallback(() => {
+    void unreadSwr.mutate();
+  }, [unreadSwr]);
+
+  useChatStream(isChatUser, handleChatEvent);
+
   if (!user) return null;
 
   const nav = getNavForRole(user.role);
+  const unreadChatCount = unreadSwr.data?.unreadCount ?? 0;
   const profileHref = `/${user.role.toLowerCase()}/profile`;
   const notificationsHref = `/${user.role.toLowerCase()}/notifications`;
 
@@ -95,7 +132,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Logo />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <NavLinks nav={nav} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+        <NavLinks
+          nav={nav}
+          pathname={pathname}
+          unreadChatCount={unreadChatCount}
+          onNavigate={() => setMobileOpen(false)}
+        />
       </div>
     </div>
   );

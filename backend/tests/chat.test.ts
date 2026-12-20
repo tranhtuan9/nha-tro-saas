@@ -145,10 +145,34 @@ describe('Module Chat Chủ trọ - Người thuê (/api/chat)', () => {
     expect(openA2.status).toBe(200);
     expect(openA2.body.data.renterId).toBe(renterA2Id);
 
-    // Tham số rỗng -> 400
+    // Tham số rỗng (không text, không ảnh, không thẻ) -> 400
     expect(
       (await request(app).post(`/api/chat/threads/${threadId}/messages`).set(auth(landlordAToken)).send({ content: '   ' })).status
     ).toBe(400);
+
+    // Gửi kèm ảnh hợp lệ
+    const samplePng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const imgMsg = await request(app)
+      .post(`/api/chat/threads/${threadId}/messages`)
+      .set(auth(renterA1Token))
+      .send({ content: '', attachments: [samplePng] });
+    expect(imgMsg.status).toBe(201);
+    expect(imgMsg.body.data.attachmentUrls).toHaveLength(1);
+    expect(imgMsg.body.data.attachmentUrls[0]).toMatch(/^\/uploads\/chat\/renter-.*\.png$/);
+
+    // Kiểm tra /api/chat/unread-count của Landlord A
+    const unreadRes = await request(app).get('/api/chat/unread-count').set(auth(landlordAToken));
+    expect(unreadRes.status).toBe(200);
+    expect(unreadRes.body.data.unreadCount).toBe(1);
+
+    // Kiểm tra share-options
+    const shareRes = await request(app)
+      .get(`/api/chat/threads/${threadId}/share-options`)
+      .set(auth(landlordAToken));
+    expect(shareRes.status).toBe(200);
+    expect(Array.isArray(shareRes.body.data.invoices)).toBe(true);
+    expect(Array.isArray(shareRes.body.data.contracts)).toBe(true);
     expect(renterA1Id).toBeTruthy();
   });
 });

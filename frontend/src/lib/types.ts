@@ -58,13 +58,40 @@ export interface ChatThreadItem {
   unreadCount: number;
 }
 
+export interface ChatInvoiceCardData {
+  id: string;
+  billingMonth: string;
+  totalAmount: string;
+  status: InvoiceStatus;
+  dueDate: string;
+  roomCode: string;
+}
+
+export interface ChatContractCardData {
+  id: string;
+  roomCode: string;
+  propertyName: string;
+  monthlyRent: string;
+  startDate: string;
+  endDate: string;
+  status: ContractStatus;
+}
+
 export interface ChatMessageItem {
   id: string;
   threadId: string;
   senderId: string;
   content: string;
+  attachmentUrls?: string[];
+  cardType?: "INVOICE" | "CONTRACT" | null;
+  cardData?: ChatInvoiceCardData | ChatContractCardData | null;
   isRead: boolean;
   createdAt: string;
+}
+
+export interface ChatShareOptions {
+  invoices: ChatInvoiceCardData[];
+  contracts: ChatContractCardData[];
 }
 export type Role = "ADMIN" | "LANDLORD" | "RENTER";
 

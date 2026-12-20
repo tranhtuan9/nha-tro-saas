@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { api, getApiErrorMessage, notifyApp } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatDateTime } from "@/lib/format";
+import { formatBillingMonth, formatCurrency } from "@/lib/format";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select, Textarea } from "@/components/ui/form";
-import type { ApiEnvelope, ChatMessageItem, ChatThreadItem, Renter } from "@/lib/types";
+import { ChatMessageBubble, useChatStream } from "@/components/ChatHelpers";
+import { SupportImagePicker } from "@/components/SupportImagePicker";
+import type {
+  ApiEnvelope,
+  ChatMessageItem,
+  ChatShareOptions,
+  ChatThreadItem,
+  Renter,
+} from "@/lib/types";
 
 export default function LandlordChatPage() {
   const { user } = useAuth();
@@ -17,6 +25,9 @@ export default function LandlordChatPage() {
   const [closedManually, setClosedManually] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const [showImagePicker, setShowImagePicker] = useState(false);
+  const [showCardPicker, setShowCardPicker] = useState(false);
   const [sending, setSending] = useState(false);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +39,7 @@ export default function LandlordChatPage() {
       const res = await api.get<ApiEnvelope<ChatThreadItem[]>>(url);
       return res.data.data;
     },
-    { refreshInterval: 3000, revalidateOnFocus: true }
+    { revalidateOnFocus: true }
   );
 
   const rentersSwr = useSWR<Renter[]>("/renters?pageSize=100", async (url: string) => {
@@ -67,10 +78,32 @@ export default function LandlordChatPage() {
       const res = await api.get<ApiEnvelope<ChatMessageItem[]>>(url);
       return res.data.data;
     },
-    { refreshInterval: 3000, revalidateOnFocus: true }
+    { revalidateOnFocus: true }
+  );
+
+  const shareOptionsSwr = useSWR<ChatShareOptions>(
+    activeThreadId && showCardPicker ? `/chat/threads/${activeThreadId}/share-options` : null,
+    async (url: string) => {
+      const res = await api.get<ApiEnvelope<ChatShareOptions>>(url);
+      return res.data.data;
+    }
   );
 
   const messages = messagesSwr.data ?? [];
+
+  const handleStreamEvent = useCallback(
+    (event: { type: string; threadId?: string }) => {
+      if (event.type === "new_message" || event.type === "thread_read") {
+        void threadsSwr.mutate();
+        if (!event.threadId || event.threadId === activeThreadId) {
+          void messagesSwr.mutate();
+        }
+      }
+    },
+    [activeThreadId, messagesSwr, threadsSwr]
+  );
+
+  useChatStream(true, handleStreamEvent);
 
   useEffect(() => {
     if (!activeThreadId || !activeThread || activeThread.unreadCount === 0) return;
@@ -106,15 +139,25 @@ export default function LandlordChatPage() {
     }
   }
 
-  async function handleSend() {
+  async function handleSend(card?: { type: "INVOICE" | "CONTRACT"; id: string }) {
     if (!activeThreadId) return;
     const text = draft.trim();
-    if (!text) return;
+    if (!text && attachments.length === 0 && !card) return;
     setSending(true);
     setError(null);
     try {
-      await api.post(`/chat/threads/${activeThreadId}/messages`, { content: text });
-      setDraft("");
+      await api.post(`/chat/threads/${activeThreadId}/messages`, {
+        content: text,
+        ...(attachments.length > 0 ? { attachments } : {}),
+        ...(card ? { card } : {}),
+      });
+      if (!card) {
+        setDraft("");
+        setAttachments([]);
+        setShowImagePicker(false);
+      } else {
+        setShowCardPicker(false);
+      }
       await Promise.all([messagesSwr.mutate(), threadsSwr.mutate()]);
     } catch (err) {
       const msg = getApiErrorMessage(err);
@@ -130,14 +173,14 @@ export default function LandlordChatPage() {
       <PageHeader
         breadcrumb="Chủ nhà trọ / Tin nhắn"
         title="Tin nhắn với người thuê"
-        description="Trao đổi trực tiếp với từng người thuê phòng trong hệ thống."
+        description="Trao đổi trực tiếp tức thì (SSE), gửi ảnh và chia sẻ nhanh thẻ hóa đơn/hợp đồng."
       />
 
       {error && <Alert tone="error">{error}</Alert>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Cột trái: Danh sách cuộc trò chuyện */}
-        <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-4">
+        <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[600px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-4">
           <div className="border-b border-border p-3 space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">
               Cuộc trò chuyện ({threads.length})
@@ -187,6 +230,7 @@ export default function LandlordChatPage() {
                     onClick={() => {
                       setClosedManually(false);
                       setSelectedThreadId(thread.id);
+                      setShowCardPicker(false);
                     }}
                     className={`w-full px-4 py-3 text-left transition ${
                       selected ? "bg-primary/5" : "hover:bg-surface-muted/60"
@@ -220,7 +264,7 @@ export default function LandlordChatPage() {
         </div>
 
         {/* Cột phải: Khung chat */}
-        <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-8">
+        <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[600px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-8">
           {!activeThread ? (
             <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted">
               Chọn một cuộc trò chuyện ở cột bên trái để xem và gửi tin nhắn.
@@ -254,33 +298,98 @@ export default function LandlordChatPage() {
                 ) : messages.length === 0 ? (
                   <p className="text-sm text-muted">Chưa có tin nhắn nào. Hãy gửi lời chào đầu tiên!</p>
                 ) : (
-                  messages.map((msg) => {
-                    const isMine = msg.senderId === user?.id;
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}
-                      >
-                        <div
-                          className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap ${
-                            isMine
-                              ? "bg-primary text-white"
-                              : "border border-border bg-surface-muted text-ink"
-                          }`}
-                        >
-                          {msg.content}
-                        </div>
-                        <span className="mt-1 text-[11px] text-muted">
-                          {formatDateTime(msg.createdAt)}
-                        </span>
-                      </div>
-                    );
-                  })
+                  messages.map((msg) => (
+                    <ChatMessageBubble
+                      key={msg.id}
+                      msg={msg}
+                      isMine={msg.senderId === user?.id}
+                      viewerRole="LANDLORD"
+                    />
+                  ))
                 )}
                 <div ref={bottomRef} />
               </div>
 
-              <div className="border-t border-border p-3">
+              {showCardPicker && (
+                <div className="border-t border-border bg-surface-muted/40 px-4 py-3 text-xs space-y-2 max-h-44 overflow-y-auto">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-ink">Chọn Hóa đơn hoặc Hợp đồng để gửi:</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCardPicker(false)}
+                      className="text-muted hover:text-ink"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                  {shareOptionsSwr.isLoading ? (
+                    <p className="text-muted">Đang tải dữ liệu...</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {shareOptionsSwr.data?.invoices.map((inv) => (
+                        <button
+                          key={inv.id}
+                          type="button"
+                          disabled={sending}
+                          onClick={() => void handleSend({ type: "INVOICE", id: inv.id })}
+                          className="rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-left hover:bg-blue-50"
+                        >
+                          <p className="font-semibold text-blue-700">
+                            Hóa đơn {formatBillingMonth(inv.billingMonth)} · {inv.roomCode}
+                          </p>
+                          <p className="text-[11px] text-slate-600">{formatCurrency(inv.totalAmount)}</p>
+                        </button>
+                      ))}
+                      {shareOptionsSwr.data?.contracts.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={sending}
+                          onClick={() => void handleSend({ type: "CONTRACT", id: c.id })}
+                          className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-left hover:bg-emerald-50"
+                        >
+                          <p className="font-semibold text-emerald-700">Hợp đồng · {c.roomCode}</p>
+                          <p className="text-[11px] text-slate-600">
+                            {formatCurrency(c.monthlyRent)}/tháng
+                          </p>
+                        </button>
+                      ))}
+                      {shareOptionsSwr.data?.invoices.length === 0 &&
+                        shareOptionsSwr.data?.contracts.length === 0 && (
+                          <p className="text-muted">Người thuê chưa có hóa đơn hay hợp đồng nào.</p>
+                        )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showImagePicker && (
+                <div className="border-t border-border bg-surface-muted/40 px-4 py-2">
+                  <SupportImagePicker
+                    images={attachments}
+                    onChange={setAttachments}
+                    label="Đính kèm ảnh (tối đa 3 ảnh)"
+                  />
+                </div>
+              )}
+
+              <div className="border-t border-border p-3 space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowImagePicker((v) => !v)}
+                    className="rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-muted"
+                  >
+                    + Ảnh {attachments.length > 0 ? `(${attachments.length})` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCardPicker((v) => !v)}
+                    className="rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-muted"
+                  >
+                    + Thẻ Hóa đơn / Hợp đồng
+                  </button>
+                </div>
                 <div className="flex items-end gap-2">
                   <Textarea
                     rows={2}
@@ -297,7 +406,7 @@ export default function LandlordChatPage() {
                   <Button
                     onClick={() => void handleSend()}
                     loading={sending}
-                    disabled={!draft.trim()}
+                    disabled={!draft.trim() && attachments.length === 0}
                   >
                     Gửi
                   </Button>
