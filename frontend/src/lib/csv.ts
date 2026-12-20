@@ -91,6 +91,24 @@ export function parseCsv(rawText: string): string[][] {
   return rows.filter((row) => row.some((cell) => cell !== ""));
 }
 
+/**
+ * Đọc cả file .xls (HTML table) lẫn .csv thành mảng 2 chiều.
+ */
+export function parseSpreadsheet(rawText: string): string[][] {
+  if (/<table[\s>]/i.test(rawText) && typeof DOMParser !== "undefined") {
+    const doc = new DOMParser().parseFromString(rawText, "text/html");
+    const trs = Array.from(doc.querySelectorAll("table tr"));
+    return trs
+      .map((tr) =>
+        Array.from(tr.querySelectorAll("th, td")).map((cell) =>
+          (cell.textContent ?? "").replace(/\s+/g, " ").trim()
+        )
+      )
+      .filter((row) => row.some((cell) => cell !== ""));
+  }
+  return parseCsv(rawText);
+}
+
 export interface ExcelColumn {
   header: string;
   align?: "left" | "center" | "right";

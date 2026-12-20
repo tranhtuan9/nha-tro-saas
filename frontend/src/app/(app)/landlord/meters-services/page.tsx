@@ -17,7 +17,7 @@ import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAuth } from "@/lib/auth-context";
 import { currentBillingMonth, formatBillingMonth, formatCurrency, shiftBillingMonth } from "@/lib/format";
-import { downloadCsv, downloadStyledExcel, parseCsv } from "@/lib/csv";
+import { downloadStyledExcel, parseSpreadsheet } from "@/lib/csv";
 import { usePagedList } from "@/lib/use-paged-list";
 import type { MeterSheetResponse, MeterSheetRow, Property, ServiceItem } from "@/lib/types";
 import useSWR from "swr";
@@ -508,23 +508,27 @@ export default function MetersServicesPage() {
     setSaveErrors([]);
   }
 
-  function handleDownloadTemplateCsv() {
+  function handleDownloadTemplateXls() {
     if (sheetRows.length === 0) return;
-    const headers = [
-      "ma_phong",
-      "chi_so_dien_cu",
-      "chi_so_nuoc_cu",
-      "chi_so_dien_moi",
-      "chi_so_nuoc_moi",
-    ];
-    const rows = sheetRows.map((row) => [
-      row.roomCode,
-      row.previous?.electricityIndex ?? "",
-      row.previous?.waterIndex ?? "",
-      drafts[row.roomId]?.electricityIndex ?? row.current?.electricityIndex ?? "",
-      drafts[row.roomId]?.waterIndex ?? row.current?.waterIndex ?? "",
-    ]);
-    downloadCsv(`chi-so-${billingMonth}.csv`, headers, rows);
+    downloadStyledExcel({
+      filename: `mau-chi-so-${billingMonth}.xls`,
+      title: `MẪU NHẬP CHỈ SỐ ĐIỆN NƯỚC - KỲ ${formatBillingMonth(billingMonth)}`,
+      subtitle: `${selectedProperty?.name ?? ""} · Điền số mới vào 2 cột "Chỉ số điện mới" và "Chỉ số nước mới" rồi nhập lại vào hệ thống.`,
+      columns: [
+        { header: "Mã phòng", align: "center", widthPx: 95 },
+        { header: "Chỉ số điện cũ", align: "right", widthPx: 125 },
+        { header: "Chỉ số nước cũ", align: "right", widthPx: 125 },
+        { header: "Chỉ số điện mới", align: "right", widthPx: 130 },
+        { header: "Chỉ số nước mới", align: "right", widthPx: 130 },
+      ],
+      rows: sheetRows.map((row) => [
+        row.roomCode,
+        row.previous?.electricityIndex ?? "",
+        row.previous?.waterIndex ?? "",
+        drafts[row.roomId]?.electricityIndex ?? row.current?.electricityIndex ?? "",
+        drafts[row.roomId]?.waterIndex ?? row.current?.waterIndex ?? "",
+      ]),
+    });
   }
 
   function handleExportStyledExcel() {
@@ -600,27 +604,47 @@ export default function MetersServicesPage() {
     });
   }
 
-  async function handleImportCsv(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleImportExcel(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
 
     const text = await file.text();
-    const matrix = parseCsv(text);
+    const matrix = parseSpreadsheet(text);
     if (matrix.length < 2) {
-      notifyApp({ tone: "error", message: "File Excel/CSV trống hoặc thiếu dữ liệu" });
+      notifyApp({ tone: "error", message: "File Excel trống hoặc thiếu dữ liệu" });
       return;
     }
 
-    const header = matrix[0].map((col) => col.toLowerCase().trim());
-    const colRoom = header.findIndex((c) => c === "ma_phong" || c.includes("phòng") || c === "roomcode");
-    const colElec = header.findIndex((c) => c === "chi_so_dien_moi" || c.includes("điện mới"));
-    const colWater = header.findIndex((c) => c === "chi_so_nuoc_moi" || c.includes("nước mới"));
+    let headerRowIdx = -1;
+    let colRoom = -1;
+    let colElec = -1;
+    let colWater = -1;
 
-    if (colRoom === -1 || colElec === -1 || colWater === -1) {
+    for (let i = 0; i < Math.min(matrix.length, 6); i += 1) {
+      const normalized = matrix[i].map((col) => col.toLowerCase().trim());
+      const rIdx = normalized.findIndex(
+        (c) => c === "ma_phong" || c === "mã phòng" || c.includes("phòng") || c === "roomcode"
+      );
+      const eIdx = normalized.findIndex(
+        (c) => c === "chi_so_dien_moi" || c.includes("điện mới")
+      );
+      const wIdx = normalized.findIndex(
+        (c) => c === "chi_so_nuoc_moi" || c.includes("nước mới")
+      );
+      if (rIdx !== -1 && eIdx !== -1 && wIdx !== -1) {
+        headerRowIdx = i;
+        colRoom = rIdx;
+        colElec = eIdx;
+        colWater = wIdx;
+        break;
+      }
+    }
+
+    if (headerRowIdx === -1) {
       notifyApp({
         tone: "error",
-        message: "File chưa đúng cột mẫu (cần ma_phong, chi_so_dien_moi, chi_so_nuoc_moi)",
+        message: "File chưa đúng cột mẫu (cần Mã phòng, Chỉ số điện mới, Chỉ số nước mới)",
       });
       return;
     }
@@ -630,7 +654,7 @@ export default function MetersServicesPage() {
     let matched = 0;
     const unknownRooms: string[] = [];
 
-    for (const row of matrix.slice(1)) {
+    for (const row of matrix.slice(headerRowIdx + 1)) {
       const roomCode = (row[colRoom] ?? "").trim();
       if (!roomCode) continue;
       const target = byCode.get(roomCode.toLowerCase());
@@ -1004,16 +1028,16 @@ export default function MetersServicesPage() {
                 </Button>
                 {canCreate && (
                   <>
-                    <Button variant="secondary" onClick={handleDownloadTemplateCsv}>
-                      Tải mẫu (.csv)
+                    <Button variant="secondary" onClick={handleDownloadTemplateXls}>
+                      Tải mẫu (.xls)
                     </Button>
                     <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-white px-3 text-sm font-medium text-ink hover:bg-surface-muted">
-                      Nhập Excel (.csv)
+                      Nhập Excel (.xls/.csv)
                       <input
                         type="file"
-                        accept=".csv,text/csv"
+                        accept=".xls,.csv,text/csv,application/vnd.ms-excel"
                         className="hidden"
-                        onChange={(e) => void handleImportCsv(e)}
+                        onChange={(e) => void handleImportExcel(e)}
                       />
                     </label>
                   </>
