@@ -14,7 +14,8 @@ import type { ApiEnvelope, ChatMessageItem, ChatThreadItem, Renter } from "@/lib
 export default function LandlordChatPage() {
   const { user } = useAuth();
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
-  const [newRenterId, setNewRenterId] = useState("");
+  const [closedManually, setClosedManually] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -37,16 +38,28 @@ export default function LandlordChatPage() {
 
   const threads = useMemo(() => threadsSwr.data ?? [], [threadsSwr.data]);
   const activeThreadId = useMemo(() => {
+    if (closedManually) return null;
     if (selectedThreadId && threads.some((t) => t.id === selectedThreadId)) {
       return selectedThreadId;
     }
     return threads[0]?.id ?? null;
-  }, [selectedThreadId, threads]);
+  }, [selectedThreadId, closedManually, threads]);
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === activeThreadId) ?? null,
     [threads, activeThreadId]
   );
+
+  const filteredThreads = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return threads;
+    return threads.filter(
+      (t) =>
+        t.peerName.toLowerCase().includes(q) ||
+        (t.roomCode ?? "").toLowerCase().includes(q) ||
+        (t.propertyName ?? "").toLowerCase().includes(q)
+    );
+  }, [threads, searchTerm]);
 
   const messagesSwr = useSWR<ChatMessageItem[]>(
     activeThreadId ? `/chat/threads/${activeThreadId}/messages` : null,
@@ -75,16 +88,16 @@ export default function LandlordChatPage() {
     return (rentersSwr.data ?? []).filter((r) => !existingIds.has(r.id));
   }, [rentersSwr.data, threads]);
 
-  async function handleStartThread() {
-    if (!newRenterId) return;
+  async function handleStartThread(renterId: string) {
+    if (!renterId) return;
     setOpening(true);
     setError(null);
     try {
       const res = await api.post<ApiEnvelope<ChatThreadItem>>("/chat/threads", {
-        renterId: newRenterId,
+        renterId,
       });
-      setNewRenterId("");
       await threadsSwr.mutate();
+      setClosedManually(false);
       setSelectedThreadId(res.data.data.id);
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -124,52 +137,57 @@ export default function LandlordChatPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Cột trái: Danh sách cuộc trò chuyện */}
-        <div className="flex flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-4">
+        <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-4">
           <div className="border-b border-border p-3 space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">
               Cuộc trò chuyện ({threads.length})
             </p>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Tìm tên người thuê hoặc phòng..."
+              className="w-full rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-ink placeholder:text-muted focus:border-primary focus:outline-none"
+            />
             {availableRenters.length > 0 && (
-              <div className="flex gap-2">
-                <Select
-                  value={newRenterId}
-                  onChange={(e) => setNewRenterId(e.target.value)}
-                  className="text-xs"
-                >
-                  <option value="">+ Nhắn tin với người thuê...</option>
-                  {availableRenters.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.fullName}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  variant="secondary"
-                  disabled={!newRenterId}
-                  loading={opening}
-                  onClick={() => void handleStartThread()}
-                >
-                  Mở
-                </Button>
-              </div>
+              <Select
+                value=""
+                disabled={opening}
+                onChange={(e) => void handleStartThread(e.target.value)}
+                className="text-xs"
+              >
+                <option value="">
+                  {opening ? "Đang mở cuộc trò chuyện..." : "+ Nhắn tin với người thuê mới..."}
+                </option>
+                {availableRenters.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.fullName}
+                  </option>
+                ))}
+              </Select>
             )}
           </div>
 
-          <div className="max-h-[520px] divide-y divide-border overflow-y-auto">
+          <div className="flex-1 divide-y divide-border overflow-y-auto">
             {threadsSwr.isLoading ? (
               <p className="p-4 text-sm text-muted">Đang tải...</p>
-            ) : threads.length === 0 ? (
+            ) : filteredThreads.length === 0 ? (
               <p className="p-4 text-sm text-muted">
-                Chưa có cuộc trò chuyện nào. Chọn người thuê phía trên để bắt đầu nhắn tin.
+                {threads.length === 0
+                  ? "Chưa có cuộc trò chuyện nào. Chọn người thuê phía trên để bắt đầu nhắn tin."
+                  : "Không tìm thấy cuộc trò chuyện phù hợp."}
               </p>
             ) : (
-              threads.map((thread) => {
+              filteredThreads.map((thread) => {
                 const selected = thread.id === activeThreadId;
                 return (
                   <button
                     key={thread.id}
                     type="button"
-                    onClick={() => setSelectedThreadId(thread.id)}
+                    onClick={() => {
+                      setClosedManually(false);
+                      setSelectedThreadId(thread.id);
+                    }}
                     className={`w-full px-4 py-3 text-left transition ${
                       selected ? "bg-primary/5" : "hover:bg-surface-muted/60"
                     }`}
@@ -202,20 +220,32 @@ export default function LandlordChatPage() {
         </div>
 
         {/* Cột phải: Khung chat */}
-        <div className="flex h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-8">
+        <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card lg:col-span-8">
           {!activeThread ? (
             <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted">
-              Chọn một cuộc trò chuyện để xem và gửi tin nhắn.
+              Chọn một cuộc trò chuyện ở cột bên trái để xem và gửi tin nhắn.
             </div>
           ) : (
             <>
-              <div className="border-b border-border px-4 py-3">
-                <p className="font-semibold text-ink">{activeThread.peerName}</p>
-                <p className="text-xs text-muted">
-                  {activeThread.roomCode
-                    ? `Phòng ${activeThread.roomCode}${activeThread.propertyName ? ` · ${activeThread.propertyName}` : ""}`
-                    : "Người thuê trong nhà trọ"}
-                </p>
+              <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                <div>
+                  <p className="font-semibold text-ink">{activeThread.peerName}</p>
+                  <p className="text-xs text-muted">
+                    {activeThread.roomCode
+                      ? `Phòng ${activeThread.roomCode}${activeThread.propertyName ? ` · ${activeThread.propertyName}` : ""}`
+                      : "Người thuê trong nhà trọ"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClosedManually(true);
+                    setSelectedThreadId(null);
+                  }}
+                  className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-muted hover:text-ink"
+                >
+                  Đóng
+                </button>
               </div>
 
               <div className="flex-1 space-y-3 overflow-y-auto p-4">

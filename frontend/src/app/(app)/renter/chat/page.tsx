@@ -80,7 +80,7 @@ export default function RenterChatPage() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      <div className="flex h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card">
+      <div className="flex h-[calc(100vh-230px)] min-h-[420px] max-h-[580px] flex-col rounded-xl border border-border bg-surface shadow-card">
         <div className="border-b border-border px-4 py-3">
           <p className="font-semibold text-ink">
             {thread ? `Chủ trọ: ${thread.peerName}` : "Chủ nhà trọ"}
