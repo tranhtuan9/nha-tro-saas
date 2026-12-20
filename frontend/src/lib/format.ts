@@ -58,7 +58,7 @@ function toLocalDateKey(date: Date): string {
 }
 
 /**
- * Luật 12: Tenant hết hạn khi subscriptionEnd < hôm nay (còn giá trị trong ngày hết hạn),
+ * Tenant hết hạn khi subscriptionEnd < hôm nay (còn giá trị trong ngày hết hạn),
  * khớp middleware requireActiveSubscription của backend.
  */
 export function isSubscriptionExpired(subscriptionEnd: string | null | undefined): boolean {

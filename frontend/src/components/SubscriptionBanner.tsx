@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth-context";
 import { formatDate } from "@/lib/format";
 
 /**
- * Luật 12: Tenant hết hạn vẫn đăng nhập và xem được dữ liệu, chỉ chặn tạo mới.
+ * Tenant hết hạn vẫn đăng nhập và xem được dữ liệu, chỉ chặn tạo mới.
  * Biểu ngữ hiển thị cho Landlord trên mọi màn hình thuộc AppShell.
  */
 export function SubscriptionBanner() {

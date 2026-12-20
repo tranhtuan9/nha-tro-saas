@@ -347,8 +347,8 @@ export async function syncPayment(context: TenantContext, paymentId: string) {
     getPaymentGateway().getPaymentLink(Number(payment.orderCode))
   );
 
-  // Luật 13: hành động của Renter (sync) dẫn đến ghi Payment/Invoice và tạo Notification
-  // cho Landlord/Renter — dùng prismaSystem (app_system, BYPASSRLS, Luật 3), luôn lấy
+  // Hành động của Renter (sync) dẫn đến ghi Payment/Invoice và tạo Notification
+  // cho Landlord/Renter — dùng prismaSystem (app_system, BYPASSRLS), luôn lấy
   // tenantId từ dòng Payment đã đọc qua RLS ở trên; KHÔNG nhận từ client và KHÔNG
   // nới lỏng policy RLS để Renter tự ghi. Dữ liệu so sánh lấy từ payOS, không từ client.
   await applyPaymentGatewayResult({

@@ -28,7 +28,7 @@ interface AuthContextValue {
   tenantName: string | null;
   /** Hạn dùng hiện có (từ login hoặc /auth/me khi backend bổ sung); null nếu chưa biết. */
   subscriptionEnd: string | null;
-  /** Luật 12: Tenant hết hạn — vẫn xem được, chặn tạo mới. */
+  /** Tenant hết hạn — vẫn xem được, chặn tạo mới. */
   subscriptionExpired: boolean;
   /** false khi hết hạn — toàn bộ nút tạo mới phải kiểm tra giá trị này. */
   canCreate: boolean;

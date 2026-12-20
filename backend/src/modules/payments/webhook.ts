@@ -72,7 +72,7 @@ async function persistNotifications(drafts: NotificationDraft[]): Promise<void> 
 /**
  * Hàm xử lý lõi (một transaction, prismaSystem).
  *
- * Luật 3 + Luật 13 (ghi chú tại chỗ): Webhook/sync là worker hệ thống — không có JWT
+ * Ghi chú tại chỗ: Webhook/sync là worker hệ thống — không có JWT
  * của người dùng; hành động của Renter (thanh toán, sync) dẫn đến ghi Payment/Invoice
  * và tạo Notification cho cả Renter lẫn Landlord (người khác). Dùng prismaSystem
  * (app_system, BYPASSRLS) và LUÔN lấy tenantId từ dòng Payment theo orderCode;
@@ -270,7 +270,7 @@ export const handlePayosWebhook = asyncHandler(
         });
         return;
       }
-      // Không log body/chữ ký (Luật 9).
+      // Không log body/chữ ký.
       console.error('[PayosWebhook] Chữ ký webhook không hợp lệ');
       res.status(400).json({
         error: { code: 'WEBHOOK_SIGNATURE_INVALID', message: 'Chữ ký webhook không hợp lệ' },

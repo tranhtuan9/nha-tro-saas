@@ -8,7 +8,7 @@ import { RenterListQuery, CreateRenterInput, UpdateRenterInput } from './schema'
 /**
  * Chọn tường minh: KHÔNG trả passwordHash. nationalId (số CCCD) được đưa vào
  * nhưng LUÔN bị che ở danh sách; chỉ GET chi tiết mới trả đầy đủ cho Landlord
- * của chính Tenant đó. TUYỆT ĐỐI không ghi nationalId vào log (Luật 9).
+ * của chính Tenant đó. TUYỆT ĐỐI không ghi nationalId vào log.
  */
 const renterSelect = {
   id: true,
@@ -106,7 +106,7 @@ export async function listRenters(context: TenantContext, query: RenterListQuery
 /**
  * UC14: Tạo người thuê (User RENTER) + gửi email mời đặt mật khẩu.
  *
- * Luật 13: đây là hành động của Landlord ghi dữ liệu (User RENTER) và
+ * Đây là hành động của Landlord ghi dữ liệu (User RENTER) và
  * PasswordResetToken cho người khác trong Tenant, nhưng email là unique TOÀN CẦU
  * nên cần kiểm tra trước mặt RLS. Vì vậy dùng prismaSystem (BYPASSRLS) và LUÔN
  * truyền tenantId lấy từ JWT đã xác thực (context.tenantId) vào data — KHÔNG nhận
@@ -198,7 +198,7 @@ export async function createRenter(context: TenantContext, input: CreateRenterIn
 
 /**
  * Gửi email mời đặt mật khẩu. Chạy SAU khi transaction commit để SMTP không giữ
- * transaction lâu. Không ghi số CCCD hay token ra log (Luật 9).
+ * transaction lâu. Không ghi số CCCD hay token ra log.
  */
 async function sendInviteEmail(
   user: { email: string; fullName: string },
@@ -300,7 +300,7 @@ export async function updateRenter(
  * Chỉ áp dụng khi Renter CHƯA từng đăng nhập (lastLoginAt rỗng); ngược lại
  * 409 INVITE_NOT_APPLICABLE. Vô hiệu hóa token mời cũ rồi tạo token mới.
  *
- * Luật 13: đây là hành động của Landlord ghi PasswordResetToken cho người khác;
+ * Đây là hành động của Landlord ghi PasswordResetToken cho người khác;
  * dùng prismaSystem (BYPASSRLS) và LUÔN truyền tenantId lấy từ JWT đã xác thực
  * (context.tenantId) — KHÔNG nhận từ body/query/params — để chặn Tenant khác
  * (người thuê Tenant khác trả 404, không lộ sự tồn tại). Việc ghi (vô hiệu hóa
