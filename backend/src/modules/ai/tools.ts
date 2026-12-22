@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { FunctionDeclaration } from '@google/genai';
 import { getTenantDb, TenantContext } from '../../lib/db';
 import { ApiError } from '../../lib/ApiError';
-import { getCurrentYearMonth } from '../../lib/timezone';
+import { getCurrentYearMonth, getTodayDateOnly } from '../../lib/timezone';
 import { listRooms, previewRoomStatus } from '../rooms/service';
 import { getUnpaidInvoices, getInvoiceSummary, previewInvoice } from '../invoices/service';
 import { previewContract } from '../contracts/service';
@@ -11,6 +11,7 @@ import type { CreateInvoiceInput } from '../invoices/schema';
 import type { CreateContractInput } from '../contracts/schema';
 import type { UpdateRoomStatusInput } from '../rooms/schema';
 import {
+  normalizeText,
   resolveActiveContract,
   resolvePropertyId,
   resolveRenter,
@@ -51,6 +52,13 @@ function truncate(value: string | null | undefined): string | null {
 function currentYearMonth(): string {
   const { year, month } = getCurrentYearMonth();
   return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Ngày Date (@db.Date, UTC midnight) -> chuỗi YYYY-MM-DD. */
+function toDateOnlyString(value: Date): string {
+  return value.toISOString().slice(0, 10);
 }
 
 function formatIssues(error: z.ZodError): string {
@@ -97,6 +105,27 @@ const getMeterReadingsSchema = z
     billingMonth: z.string().regex(billingMonthRegex, 'Kỳ phải có định dạng YYYY-MM').optional(),
   })
   .strict('Chỉ nhận propertyName, roomCode, billingMonth');
+
+const getExpiringContractsSchema = z
+  .object({
+    days: z.coerce.number().int().min(1).max(180).default(30),
+    propertyName: readPropertyName.optional(),
+  })
+  .strict('Chỉ nhận days, propertyName');
+
+const getOpenSupportRequestsSchema = z
+  .object({
+    status: z.enum(['OPEN', 'IN_PROGRESS']).optional(),
+    type: z.enum(['COMPLAINT', 'REPAIR', 'OTHER']).optional(),
+  })
+  .strict('Chỉ nhận status, type');
+
+const getTenantRentersSchema = z
+  .object({
+    roomCode: roomCode.optional(),
+    renterName: z.string().trim().min(1).max(150).optional(),
+  })
+  .strict('Chỉ nhận roomCode, renterName');
 
 const createInvoiceToolSchema = z
   .object({
@@ -412,6 +441,159 @@ const toolDefinitions: ToolDefinition[] = [
             waterIndex: reading.waterIndex,
             electricityUsage: reading.electricityUsage,
             waterUsage: reading.waterUsage,
+          }))
+        ),
+      };
+    },
+  },
+  {
+    name: 'getExpiringContracts',
+    description:
+      'Liệt kê các hợp đồng ACTIVE sắp hết hạn trong N ngày tới (mặc định 30 ngày, tối đa 180). Có thể lọc theo tên nhà trọ. Trả về mã phòng, tên nhà trọ, người thuê, ngày hết hạn và số ngày còn lại.',
+    kind: 'read',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        days: { type: 'number', description: 'Số ngày tới hạn, 1-180 (tùy chọn, mặc định 30)' },
+        propertyName: { type: 'string', description: 'Tên nhà trọ (tùy chọn)' },
+      },
+      additionalProperties: false,
+    },
+    schema: getExpiringContractsSchema,
+    run: async (args, context) => {
+      const db = getTenantDb(context);
+      let propertyId: string | undefined;
+      if (args.propertyName) {
+        const resolved = await resolvePropertyId(db, args.propertyName);
+        if (!resolved.ok) return { type: 'clarification', message: resolved.message };
+        propertyId = resolved.value;
+      }
+
+      const today = getTodayDateOnly();
+      const horizon = new Date(today.getTime() + args.days * MS_PER_DAY);
+
+      const contracts = await db.contract.findMany({
+        where: {
+          status: 'ACTIVE',
+          endDate: { gte: today, lte: horizon },
+          ...(propertyId ? { room: { propertyId } } : {}),
+        },
+        select: {
+          endDate: true,
+          room: { select: { roomCode: true, property: { select: { name: true } } } },
+          renter: { select: { fullName: true } },
+        },
+        orderBy: { endDate: 'asc' },
+        take: 100,
+      });
+
+      return {
+        type: 'result',
+        data: capRows(
+          contracts.map((contract) => ({
+            roomCode: contract.room.roomCode,
+            propertyName: contract.room.property.name,
+            renterName: contract.renter.fullName,
+            endDate: toDateOnlyString(contract.endDate),
+            daysRemaining: Math.round((contract.endDate.getTime() - today.getTime()) / MS_PER_DAY),
+          }))
+        ),
+      };
+    },
+  },
+  {
+    name: 'getOpenSupportRequests',
+    description:
+      'Liệt kê phản ánh/sự cố của người thuê chưa hoàn thành (mặc định cả OPEN lẫn IN_PROGRESS). Có thể lọc theo trạng thái hoặc loại phản ánh.',
+    kind: 'read',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['OPEN', 'IN_PROGRESS'], description: 'Trạng thái (tùy chọn)' },
+        type: { type: 'string', enum: ['COMPLAINT', 'REPAIR', 'OTHER'], description: 'Loại phản ánh (tùy chọn)' },
+      },
+      additionalProperties: false,
+    },
+    schema: getOpenSupportRequestsSchema,
+    run: async (args, context) => {
+      const db = getTenantDb(context);
+      const rows = await db.supportRequest.findMany({
+        where: {
+          status: args.status ?? { in: ['OPEN', 'IN_PROGRESS'] },
+          ...(args.type ? { type: args.type } : {}),
+        },
+        select: {
+          title: true,
+          type: true,
+          status: true,
+          createdAt: true,
+          renter: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+
+      return {
+        type: 'result',
+        data: capRows(
+          rows.map((row) => ({
+            title: truncate(row.title),
+            type: row.type,
+            status: row.status,
+            renterName: row.renter.fullName,
+            createdAt: row.createdAt.toISOString(),
+          }))
+        ),
+      };
+    },
+  },
+  {
+    name: 'getTenantRenters',
+    description:
+      'Tra cứu khách thuê: khách tên X đang ở phòng nào, hoặc ai đang thuê phòng có mã Y. Lọc theo mã phòng và/hoặc họ tên (không phân biệt hoa/thường và dấu). Chỉ trả họ tên, mã phòng, tên nhà trọ và trạng thái hợp đồng — không trả CCCD, email, SĐT.',
+    kind: 'read',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        roomCode: { type: 'string', description: 'Mã phòng (tùy chọn)' },
+        renterName: { type: 'string', description: 'Họ tên người thuê, khớp một phần (tùy chọn)' },
+      },
+      additionalProperties: false,
+    },
+    schema: getTenantRentersSchema,
+    run: async (args, context) => {
+      const db = getTenantDb(context);
+      let roomId: string | undefined;
+      if (args.roomCode) {
+        const resolved = await resolveRoom(db, args.roomCode);
+        if (!resolved.ok) return { type: 'clarification', message: resolved.message };
+        roomId = resolved.value.id;
+      }
+
+      const contracts = await db.contract.findMany({
+        where: { ...(roomId ? { roomId } : {}) },
+        select: {
+          status: true,
+          room: { select: { roomCode: true, property: { select: { name: true } } } },
+          renter: { select: { fullName: true } },
+        },
+        orderBy: [{ status: 'asc' }, { endDate: 'desc' }],
+        take: 100,
+      });
+
+      const target = args.renterName ? normalizeText(args.renterName) : '';
+      const filtered = target
+        ? contracts.filter((contract) => normalizeText(contract.renter.fullName).includes(target))
+        : contracts;
+
+      return {
+        type: 'result',
+        data: capRows(
+          filtered.map((contract) => ({
+            fullName: contract.renter.fullName,
+            roomCode: contract.room.roomCode,
+            propertyName: contract.room.property.name,
+            contractStatus: contract.status,
           }))
         ),
       };

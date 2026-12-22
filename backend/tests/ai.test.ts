@@ -15,6 +15,8 @@ import {
   redactSensitiveTextForAi,
   sanitizeToolDataForAi,
 } from '../src/modules/ai/service';
+import { TOOL_DECLARATIONS } from '../src/modules/ai/tools';
+import { getTodayDateOnly } from '../src/lib/timezone';
 import { UserRole, UserStatus, TenantStatus } from '@prisma/client';
 
 const PASSWORD = 'Password123!';
@@ -74,6 +76,12 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
   let landlordEToken = '';
   const roomsE: Record<string, string> = {};
   let renterEId = '';
+
+  // Dữ liệu cho 3 hàm đọc mới của Trợ lý AI.
+  let expiringEndDateStr = '';
+  const openTitle = 'Mất nước tầng trệt';
+  const progressTitle = 'Sửa điều hòa phòng';
+  const resolvedTitle = 'Yêu cầu đã xử lý xong';
 
   function code(prefix: string): string {
     return `${prefix}${ts}`;
@@ -340,6 +348,55 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
     roomsE.RINV = await createRoom(tenantEId, propertyE, code('EINV'), 'OCCUPIED');
     await createContract(tenantEId, roomsE.RINV, renterEId);
     await createReading(tenantEId, roomsE.RINV);
+
+    // Hợp đồng ACTIVE sắp hết hạn sau 10 ngày (getExpiringContracts).
+    rooms.REXP = await createRoom(tenantAId, propertyAId, code('REXP'), 'OCCUPIED');
+    const today = getTodayDateOnly();
+    expiringEndDateStr = new Date(today.getTime() + 10 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    await prismaSystem.contract.create({
+      data: {
+        tenantId: tenantAId,
+        roomId: rooms.REXP,
+        renterId: renters.cons,
+        startDate: new Date(today.getTime() - 300 * 24 * 60 * 60 * 1000),
+        endDate: new Date(today.getTime() + 10 * 24 * 60 * 60 * 1000),
+        monthlyRent: 3200000,
+        deposit: 0,
+        status: 'ACTIVE',
+      },
+    });
+
+    // Phản ánh OPEN / IN_PROGRESS / RESOLVED (getOpenSupportRequests).
+    await prismaSystem.supportRequest.createMany({
+      data: [
+        {
+          tenantId: tenantAId,
+          renterId: renters.inv,
+          type: 'COMPLAINT',
+          title: openTitle,
+          content: 'Mất nước nhiều ngày nay',
+          status: 'OPEN',
+        },
+        {
+          tenantId: tenantAId,
+          renterId: renters.cons,
+          type: 'REPAIR',
+          title: progressTitle,
+          content: 'Điều hòa không mát',
+          status: 'IN_PROGRESS',
+        },
+        {
+          tenantId: tenantAId,
+          renterId: renters.dup1,
+          type: 'OTHER',
+          title: resolvedTitle,
+          content: 'Yêu cầu đã được phản hồi',
+          status: 'RESOLVED',
+        },
+      ],
+    });
   });
 
   afterAll(async () => {
@@ -349,6 +406,7 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
       await prismaSystem.aiConversation.deleteMany({ where: { tenantId } });
       await prismaSystem.auditLog.deleteMany({ where: { tenantId } });
       await prismaSystem.notification.deleteMany({ where: { tenantId } });
+      await prismaSystem.supportRequest.deleteMany({ where: { tenantId } });
       await prismaSystem.invoice.deleteMany({ where: { tenantId } });
       await prismaSystem.meterReading.deleteMany({ where: { tenantId } });
       await prismaSystem.contract.deleteMany({ where: { tenantId } });
@@ -1367,6 +1425,172 @@ describe('Module Trợ lý AI (UC21, UC22, UC23) — /api/ai', () => {
         textReply('Tham số không hợp lệ.')
       );
       const resInvalid = await chat(landlords.main.token, { message: 'Xem phòng' });
+      expect(resInvalid.status).toBe(200);
+      expect(JSON.stringify(fake.requests[3].contents)).toContain('Tham số không hợp lệ');
+    });
+  });
+
+  describe('Danh sách trắng 11 hàm — 3 hàm đọc mới', () => {
+    it('registry có đúng 11 hàm, gồm 3 hàm đọc mới', () => {
+      expect(TOOL_DECLARATIONS).toHaveLength(11);
+      const names = TOOL_DECLARATIONS.map((tool) => tool.name);
+      for (const name of ['getExpiringContracts', 'getOpenSupportRequests', 'getTenantRenters']) {
+        expect(names).toContain(name);
+      }
+    });
+
+    it('getExpiringContracts: hợp đồng ACTIVE sắp hết hạn kèm ngày và số ngày còn lại', async () => {
+      fake.push(callTool('getExpiringContracts', {}, 'exp-1'), textReply('Có hợp đồng sắp hết hạn.'));
+      const res = await chat(landlords.other.token, { message: 'Hợp đồng nào sắp hết hạn?' });
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('KET_QUA_TRA_CUU');
+      expect(serialized).toContain(code('REXP'));
+      expect(serialized).toContain(propertyAName);
+      expect(serialized).toContain('Lê Văn Cường');
+      expect(serialized).toContain(`endDate\\":\\"${expiringEndDateStr}`);
+      expect(serialized).toContain('daysRemaining\\":10');
+      expect(serialized).not.toContain('nationalId');
+      expect(serialized).not.toContain('passwordHash');
+    });
+
+    it('getExpiringContracts: lọc theo propertyName và số ngày; tham số lạ bị Zod chặn', async () => {
+      fake.push(
+        {
+          reply: null,
+          functionCalls: [
+            { name: 'getExpiringContracts', args: { days: 5 }, id: 'exp-2' },
+            {
+              name: 'getExpiringContracts',
+              args: { propertyName: propertyA2Name, days: 180 },
+              id: 'exp-3',
+            },
+          ],
+        },
+        textReply('Không có hợp đồng đúng điều kiện.')
+      );
+      const res = await chat(landlords.other.token, {
+        message: 'Hợp đồng hết hạn trong 5 ngày và hợp đồng ở nhà phụ',
+      });
+      expect(res.status).toBe(200);
+
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('KET_QUA_TRA_CUU');
+      // Hợp đồng REXP còn 10 ngày: không lọt cửa sổ 5 ngày và không thuộc nhà phụ.
+      expect(serialized).not.toContain(code('REXP'));
+
+      fake.push(
+        callTool('getExpiringContracts', {
+          tenantId: '00000000-0000-4000-8000-000000000000',
+        }),
+        textReply('Tham số không hợp lệ.')
+      );
+      const resInvalid = await chat(landlords.other.token, { message: 'Tra cứu hợp đồng' });
+      expect(resInvalid.status).toBe(200);
+      expect(JSON.stringify(fake.requests[3].contents)).toContain('Tham số không hợp lệ');
+    });
+
+    it('getOpenSupportRequests: mặc định chỉ OPEN và IN_PROGRESS, loại RESOLVED', async () => {
+      fake.push(callTool('getOpenSupportRequests', {}, 'sup-1'), textReply('Có phản ánh chưa xử lý.'));
+      const res = await chat(landlords.other.token, { message: 'Phản ánh nào chưa xử lý?' });
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('KET_QUA_TRA_CUU');
+      expect(serialized).toContain(openTitle);
+      expect(serialized).toContain(progressTitle);
+      expect(serialized).not.toContain(resolvedTitle);
+      expect(serialized).toContain('Lê Văn Cường');
+      expect(serialized).toContain('createdAt');
+    });
+
+    it('getOpenSupportRequests: lọc theo status và type; tham số lạ bị Zod chặn', async () => {
+      fake.push(
+        callTool('getOpenSupportRequests', { status: 'IN_PROGRESS' }, 'sup-2'),
+        textReply('Có một yêu cầu đang xử lý.')
+      );
+      const res = await chat(landlords.other.token, { message: 'Phản ánh đang xử lý?' });
+      expect(res.status).toBe(200);
+      const byStatus = JSON.stringify(fake.requests[1].contents);
+      expect(byStatus).toContain(progressTitle);
+      expect(byStatus).not.toContain(openTitle);
+      expect(byStatus).not.toContain(resolvedTitle);
+
+      fake.push(
+        callTool('getOpenSupportRequests', { type: 'COMPLAINT' }, 'sup-3'),
+        textReply('Có phản ánh khiếu nại.')
+      );
+      const resType = await chat(landlords.other.token, { message: 'Phản ánh khiếu nại?' });
+      expect(resType.status).toBe(200);
+      const byType = JSON.stringify(fake.requests[3].contents);
+      expect(byType).toContain(openTitle);
+      expect(byType).not.toContain(progressTitle);
+
+      fake.push(
+        {
+          reply: null,
+          functionCalls: [
+            {
+              name: 'getOpenSupportRequests',
+              args: { tenantId: '00000000-0000-4000-8000-000000000000' },
+              id: 'sup-4',
+            },
+            { name: 'getOpenSupportRequests', args: { status: 'RESOLVED' }, id: 'sup-5' },
+          ],
+        },
+        textReply('Tham số không hợp lệ.')
+      );
+      const resInvalid = await chat(landlords.other.token, { message: 'Lọc phản ánh' });
+      expect(resInvalid.status).toBe(200);
+      const serialized = JSON.stringify(fake.requests[5].contents);
+      const errors = serialized.match(/Tham số không hợp lệ/g) ?? [];
+      expect(errors.length).toBe(2);
+    });
+
+    it('getTenantRenters: theo mã phòng — chỉ trả họ tên, phòng, nhà trọ, trạng thái hợp đồng', async () => {
+      fake.push(callTool('getTenantRenters', { roomCode: code('REXP') }, 'rent-1'), textReply('Đây là người thuê.'));
+      const res = await chat(landlords.other.token, { message: 'Ai đang thuê phòng này?' });
+      expect(res.status).toBe(200);
+      expect(res.body.proposal).toBeNull();
+
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('KET_QUA_TRA_CUU');
+      expect(serialized).toContain('Lê Văn Cường');
+      expect(serialized).toContain(code('REXP'));
+      expect(serialized).toContain(propertyAName);
+      expect(serialized).toContain('contractStatus');
+      expect(serialized).toContain('ACTIVE');
+      // Tuyệt đối không lọt CCCD, email, SĐT, mật khẩu.
+      expect(serialized).not.toContain('nationalId');
+      expect(serialized).not.toContain('passwordHash');
+      expect(serialized).not.toContain('phone');
+      expect(serialized).not.toContain('email');
+      expect(serialized).not.toContain('012345678901');
+      expect(serialized).not.toContain('0901000002');
+      expect(serialized).not.toContain('@example.com');
+    });
+
+    it('getTenantRenters: lọc theo tên không dấu; tham số lạ bị Zod chặn', async () => {
+      fake.push(
+        callTool('getTenantRenters', { renterName: 'le van cuong' }, 'rent-2'),
+        textReply('Người thuê tên Lê Văn Cường.')
+      );
+      const res = await chat(landlords.other.token, { message: 'Lê Văn Cường ở phòng nào?' });
+      expect(res.status).toBe(200);
+      const serialized = JSON.stringify(fake.requests[1].contents);
+      expect(serialized).toContain('Lê Văn Cường');
+      expect(serialized).toContain(code('REXP'));
+
+      fake.push(
+        callTool('getTenantRenters', {
+          tenantId: '00000000-0000-4000-8000-000000000000',
+        }),
+        textReply('Tham số không hợp lệ.')
+      );
+      const resInvalid = await chat(landlords.other.token, { message: 'Tra cứu người thuê' });
       expect(resInvalid.status).toBe(200);
       expect(JSON.stringify(fake.requests[3].contents)).toContain('Tham số không hợp lệ');
     });
