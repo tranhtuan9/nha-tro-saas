@@ -29,6 +29,8 @@ const TYPE_TONE: Record<string, string> = {
   PAYMENT_RECONCILE: "bg-warning-soft text-warning-text",
   NEW_SUPPORT_REQUEST: "bg-warning-soft text-warning-text",
   SUPPORT_REQUEST_RESPONDED: "bg-info-soft text-info-text",
+  CHECKOUT_REQUEST: "bg-warning-soft text-warning-text",
+  CHECKOUT_RESPONDED: "bg-info-soft text-info-text",
 };
 
 const TYPE_ICON: Record<string, "receipt_long" | "success" | "alert" | "info"> = {
@@ -39,12 +41,20 @@ const TYPE_ICON: Record<string, "receipt_long" | "success" | "alert" | "info"> =
   PAYMENT_RECONCILE: "alert",
   NEW_SUPPORT_REQUEST: "info",
   SUPPORT_REQUEST_RESPONDED: "info",
+  CHECKOUT_REQUEST: "info",
+  CHECKOUT_RESPONDED: "info",
 };
 
 function getNotificationHref(item: NotificationItem, href: string): string | null {
   const base = href.includes("/renter") ? "/renter" : "/landlord";
   if (item.type === "NEW_INVOICE" || item.type.startsWith("PAYMENT_")) {
     return `${base}/invoices`;
+  }
+  if (item.type === "CHECKOUT_REQUEST") {
+    return "/landlord/renters";
+  }
+  if (item.type === "CHECKOUT_RESPONDED") {
+    return "/renter/overview";
   }
   if (
     item.type === "NEW_SUPPORT_REQUEST" ||
@@ -62,7 +72,7 @@ export function NotificationBell({ href }: { href: string }) {
   const ref = useRef<HTMLDivElement>(null);
 
   const unread = useSWR(READ_ALL_KEY, () => getUnreadCount(), {
-    refreshInterval: 10_000,
+    refreshInterval: 4_000,
     revalidateOnFocus: true,
   });
   const list = useSWR(
