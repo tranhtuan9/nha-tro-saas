@@ -47,7 +47,7 @@ const contractListSelect = {
 type ContractListRow = Prisma.ContractGetPayload<{ select: typeof contractListSelect }>;
 
 
-// Q2: chi tiáº¿t tráº£ kÃ¨m room (pháº³ng, cÃ³ propertyName) vÃ  renter (KHÃ”NG passwordHash/nationalId).
+// Q2: chi tiáº¿t tráº£ kÃ¨m room (pháº³ng, cÃ³ propertyName) vÃ  renter (KHÃ”NG passwordHash/nationalId).
 const contractDetailSelect = {
   ...contractSelect,
   room: {
@@ -147,7 +147,7 @@ export async function listContracts(context: TenantContext, query: ContractListQ
 
 /**
  * Validate dá»¯ liá»‡u táº¡o há»£p Ä‘á»“ng (renter, phÃ²ng, há»£p Ä‘á»“ng Ä‘ang hiá»‡u lá»±c cá»§a phÃ²ng).
- * DÃ¹ng CHUNG cho previewContract vÃ  create hai Ä‘Æ°á»ng khÃ´ng bao giá» lá»‡ch luáº­t.
+ * DÃ¹ng CHUNG cho previewContract vÃ  create hai Ä‘Æ°á»ng khÃ´ng bao giá» lá»‡ch luáº­t.
  * Gá»i bÃªn trong transaction (tx).
  */
 async function buildContractData(
@@ -158,7 +158,7 @@ async function buildContractData(
   if (input.endDate <= input.startDate) {
     throw ApiError.badRequest(
       'INVALID_DATE_RANGE',
-      'NgÃ y káº¿t thÃºc pháº£i lá»›n hÆ¡n ngÃ y báº¯t Ä‘áº§u'
+      'NgÃ y káº¿t thÃºc pháº£i lá»›n hÆ¡n ngÃ y báº¯t Ä‘áº§u'
     );
   }
 
@@ -186,11 +186,11 @@ async function buildContractData(
   });
   if (!room) throw ApiError.notFound('ROOM_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y phÃ²ng');
 
-  // NhÃ  trá» cá»§a phÃ²ng Ä‘Ã£ bá»‹ áº©n -> khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng má»›i.
+  // NhÃ  trá» cá»§a phÃ²ng Ä‘Ã£ bá»‹ áº©n -> khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng má»›i.
   if (!room.property.isActive) {
     throw ApiError.badRequest(
       'PROPERTY_INACTIVE',
-      'NhÃ  trá» cá»§a phÃ²ng Ä‘Ã£ bá»‹ áº©n, khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng'
+      'NhÃ  trá» cá»§a phÃ²ng Ä‘Ã£ bá»‹ áº©n, khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng'
     );
   }
 
@@ -202,13 +202,13 @@ async function buildContractData(
     );
   }
 
-  // NgÃ y Ä‘á»‡m dá»n phÃ²ng (turnover_days): khÃ´ng cho thuÃª trÆ°á»›c ngÃ y sáºµn sÃ ng.
+  // NgÃ y Ä‘á»‡m dá»n phÃ²ng (turnover_days): khÃ´ng cho thuÃª trÆ°á»›c ngÃ y sáºµn sÃ ng.
   const startDateObj = new Date(`${input.startDate}T00:00:00.000Z`);
   if (room.availableFrom && startDateObj < room.availableFrom) {
     const readyDateStr = room.availableFrom.toISOString().slice(0, 10);
     throw ApiError.conflict(
       'ROOM_IN_TURNOVER',
-      `PhÃ²ng Ä‘ang trong thá»i gian dá»n dáº¹p/báº£o trÃ¬, chá»‰ sáºµn sÃ ng tá»« ngÃ y ${readyDateStr}`,
+      `PhÃ²ng Ä‘ang trong thá»i gian dá»n dáº¹p/báº£o trÃ¬, chá»‰ sáºµn sÃ ng tá»« ngÃ y ${readyDateStr}`,
       { availableFrom: readyDateStr }
     );
   }
@@ -230,7 +230,7 @@ async function buildContractData(
 
 /**
  * UC15 (xem trÆ°á»›c): validate nhÆ° create nhÆ°ng KHÃ”NG ghi gÃ¬.
- * DÃ¹ng cho AI táº¡o Ä‘á» xuáº¥t (UC22) vÃ  kiá»ƒm tra láº¡i khi xÃ¡c nháº­n (UC23).
+ * DÃ¹ng cho AI táº¡o Ä‘á» xuáº¥t (UC22) vÃ  kiá»ƒm tra láº¡i khi xÃ¡c nháº­n (UC23).
  */
 export async function previewContract(context: TenantContext, input: CreateContractInput) {
   const db = getTenantDb(context);
@@ -366,7 +366,7 @@ export async function updateContract(
     if (input.endDate !== undefined && input.endDate <= dateOnlyToString(existing.startDate)) {
       throw ApiError.badRequest(
         'INVALID_DATE_RANGE',
-        'NgÃ y káº¿t thÃºc pháº£i lá»›n hÆ¡n ngÃ y báº¯t Ä‘áº§u'
+        'NgÃ y káº¿t thÃºc pháº£i lá»›n hÆ¡n ngÃ y báº¯t Ä‘áº§u'
       );
     }
 
@@ -387,7 +387,7 @@ export async function updateContract(
 
 /**
  * Cháº¥m dá»©t há»£p Ä‘á»“ng sá»›m: status = TERMINATED + Room -> AVAILABLE trong Má»˜T transaction.
- * reason lÆ°u vÃ o cá»™t terminated_reason (Ä‘Ã£ thÃªm migration riÃªng).
+ * reason lÆ°u vÃ o cá»™t terminated_reason (Ä‘Ã£ thÃªm migration riÃªng).
  */
 export async function terminateContract(
   context: TenantContext,
@@ -429,7 +429,7 @@ export async function terminateContract(
         ? new Date(getTodayDateOnly().getTime() + turnoverDays * 24 * 60 * 60 * 1000)
         : null;
 
-    // CÃ¹ng transaction: tráº£ phÃ²ng vá» AVAILABLE vÃ  Ä‘áº·t ngÃ y sáºµn sÃ ng theo turnover_days.
+    // CÃ¹ng transaction: tráº£ phÃ²ng vá» AVAILABLE vÃ  Ä‘áº·t ngÃ y sáºµn sÃ ng theo turnover_days.
     await tx.room.update({
       where: { id: existing.roomId },
       data: { status: RoomStatus.AVAILABLE, availableFrom },
@@ -446,7 +446,7 @@ export async function createCheckoutRequest(
 ) {
   const db = getTenantDb(context);
   if (!context.userId) {
-    throw ApiError.forbidden('NO_USER', 'TÃ i khoáº£n khÃ´ng há»£p lá»‡');
+    throw ApiError.forbidden('NO_USER', 'TÃ i khoáº£n khÃ´ng há»£p lá»‡');
   }
 
   const contract = await db.contract.findUnique({
@@ -463,7 +463,7 @@ export async function createCheckoutRequest(
     select: { id: true },
   });
   if (pending) {
-    throw ApiError.conflict('CHECKOUT_REQUEST_PENDING', 'Há»£p Ä‘á»“ng nÃ y Ä‘ang cÃ³ yÃªu cáº§u tráº£ phÃ²ng chá» duyá»‡t');
+    throw ApiError.conflict('CHECKOUT_REQUEST_PENDING', 'Há»£p Ä‘á»“ng nÃ y Ä‘ang cÃ³ yÃªu cáº§u tráº£ phÃ²ng chá» duyá»‡t');
   }
 
   const created = await db.checkoutRequest.create({
@@ -490,7 +490,7 @@ export async function createCheckoutRequest(
           userId: landlord.id,
           type: 'CHECKOUT_REQUEST',
           title: 'YÃªu cáº§u tráº£ phÃ²ng má»›i',
-          content: `NgÆ°á»i thuÃª phÃ²ng ${contract.room.roomCode} vá»«a gá»­i yÃªu cáº§u tráº£ phÃ²ng ngÃ y ${input.requestedDate}.`,
+          content: `NgÆ°á»i thuÃª phÃ²ng ${contract.room.roomCode} vá»«a gá»­i yÃªu cáº§u tráº£ phÃ²ng ngÃ y ${input.requestedDate}.`,
           entityId: created.id,
         },
       });
