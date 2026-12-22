@@ -12,6 +12,8 @@ export interface SupportRequestItem {
   status: SupportStatus;
   response: string | null;
   responseAttachmentUrls?: string[];
+  repairCost?: string | null;
+  billedInvoiceId?: string | null;
   respondedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -37,6 +39,7 @@ export interface RespondSupportRequestInput {
   status: SupportStatus;
   response?: string;
   responseAttachments?: string[];
+  repairCost?: number | null;
 }
 
 export interface ChatLastMessage {
@@ -56,6 +59,37 @@ export interface ChatThreadItem {
   lastMessageAt: string;
   lastMessage: ChatLastMessage | null;
   unreadCount: number;
+}
+
+export interface CheckoutRequestItem {
+  id: string;
+  contractId: string;
+  renterId: string;
+  requestedDate: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  landlordNote: string | null;
+  createdAt: string;
+}
+
+export interface HandoverChecklistItem {
+  id: string;
+  contractId: string;
+  phase: "CHECK_IN" | "CHECK_OUT";
+  items: Array<{ name: string; condition: string; note?: string }>;
+  attachmentUrls: string[];
+  note: string | null;
+  createdAt: string;
+}
+
+export interface ContractOccupantItem {
+  id: string;
+  contractId: string;
+  fullName: string;
+  phone: string | null;
+  nationalId: string | null;
+  relationship: string | null;
+  createdAt: string;
 }
 
 export interface ChatInvoiceCardData {
@@ -204,6 +238,8 @@ export interface Property {
   description: string | null;
   electricityUnitPrice: string;
   waterUnitPrice: string;
+  turnoverDays?: number;
+  imageUrls?: string[];
   isActive: boolean;
   createdAt: string;
 }
@@ -218,7 +254,9 @@ export interface Room {
   areaM2: string | null;
   basePrice: string;
   status: RoomStatus;
+  availableFrom?: string | null;
   amenities: string[];
+  imageUrls?: string[];
   description: string | null;
   createdAt: string;
 }
@@ -304,7 +342,9 @@ export interface RoomListItem {
   areaM2: string | null;
   basePrice: string;
   status: RoomStatus;
+  availableFrom?: string | null;
   amenities: string[];
+  imageUrls?: string[];
   description: string | null;
   createdAt: string;
   propertyName?: string;
@@ -384,6 +424,7 @@ export interface InvoiceListItem {
   electricityAmount: string;
   waterAmount: string;
   serviceAmount: string;
+  repairItems?: Array<{ id: string; title: string; repairCost: string }>;
   totalAmount: string;
   status: InvoiceStatus;
   paymentMethod: InvoicePaymentMethod | null;
@@ -431,6 +472,7 @@ export interface InvoicePreview {
   electricityAmount: string;
   waterAmount: string;
   serviceAmount: string;
+  repairItems?: Array<{ id: string; title: string; repairCost: string }>;
   totalAmount: string;
   issueDate: string;
   dueDate: string;

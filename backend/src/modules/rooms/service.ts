@@ -1,6 +1,7 @@
 import { Prisma, ContractStatus, RoomStatus } from '@prisma/client';
 import { getTenantDb, TenantContext } from '../../lib/db';
 import { ApiError } from '../../lib/ApiError';
+import { saveRoomImages } from '../../lib/uploads';
 import {
   RoomListQuery,
   CreateRoomInput,
@@ -16,7 +17,9 @@ const roomSelect = {
   areaM2: true,
   basePrice: true,
   status: true,
+  availableFrom: true,
   amenities: true,
+  imageUrls: true,
   description: true,
   createdAt: true,
   property: { select: { name: true } },
@@ -34,6 +37,7 @@ function serializeRoom(room: RoomRow) {
     ...rest,
     areaM2: room.areaM2 === null ? null : room.areaM2.toString(),
     basePrice: room.basePrice.toString(),
+    availableFrom: room.availableFrom ? room.availableFrom.toISOString().slice(0, 10) : null,
     propertyName: property.name,
   };
 }
@@ -119,6 +123,8 @@ export async function createRoom(context: TenantContext, input: CreateRoomInput)
       );
     }
 
+    const imageUrls = input.images ? await saveRoomImages(input.images) : [];
+
     const room = await tx.room.create({
       data: {
         tenantId: context.tenantId,
@@ -127,6 +133,7 @@ export async function createRoom(context: TenantContext, input: CreateRoomInput)
         areaM2: input.areaM2 ?? null,
         basePrice: input.basePrice,
         amenities: input.amenities ?? [],
+        imageUrls,
         description: input.description ?? null,
         status: RoomStatus.AVAILABLE,
       },
@@ -228,6 +235,8 @@ export async function updateRoom(
       }
     }
 
+    const imageUrls = input.images !== undefined ? await saveRoomImages(input.images) : undefined;
+
     const room = await tx.room.update({
       where: { id: roomId },
       data: {
@@ -236,6 +245,7 @@ export async function updateRoom(
         ...(input.areaM2 !== undefined && { areaM2: input.areaM2 }),
         ...(input.basePrice !== undefined && { basePrice: input.basePrice }),
         ...(input.amenities !== undefined && { amenities: input.amenities }),
+        ...(imageUrls !== undefined && { imageUrls }),
         ...(input.description !== undefined && { description: input.description }),
       },
       select: roomSelect,

@@ -1,6 +1,7 @@
 import { Prisma, ContractStatus } from '@prisma/client';
 import { getTenantDb, TenantContext } from '../../lib/db';
 import { ApiError } from '../../lib/ApiError';
+import { savePropertyImages } from '../../lib/uploads';
 import { PropertyListQuery, CreatePropertyInput, UpdatePropertyInput } from './schema';
 
 const propertySelect = {
@@ -11,6 +12,8 @@ const propertySelect = {
   description: true,
   electricityUnitPrice: true,
   waterUnitPrice: true,
+  turnoverDays: true,
+  imageUrls: true,
   isActive: true,
   createdAt: true,
 } satisfies Prisma.PropertySelect;
@@ -95,6 +98,8 @@ export async function createProperty(context: TenantContext, input: CreateProper
       );
     }
 
+    const imageUrls = input.images ? await savePropertyImages(input.images) : [];
+
     const property = await tx.property.create({
       data: {
         tenantId: context.tenantId,
@@ -103,6 +108,8 @@ export async function createProperty(context: TenantContext, input: CreateProper
         description: input.description ?? null,
         electricityUnitPrice: input.electricityUnitPrice,
         waterUnitPrice: input.waterUnitPrice,
+        turnoverDays: input.turnoverDays ?? 0,
+        imageUrls,
         isActive: true,
       },
       select: propertySelect,
@@ -137,6 +144,8 @@ export async function updateProperty(
     });
     if (!existing) throw ApiError.notFound('PROPERTY_NOT_FOUND', 'Không tìm thấy nhà trọ');
 
+    const imageUrls = input.images !== undefined ? await savePropertyImages(input.images) : undefined;
+
     const property = await tx.property.update({
       where: { id: propertyId },
       data: {
@@ -147,6 +156,8 @@ export async function updateProperty(
           electricityUnitPrice: input.electricityUnitPrice,
         }),
         ...(input.waterUnitPrice !== undefined && { waterUnitPrice: input.waterUnitPrice }),
+        ...(input.turnoverDays !== undefined && { turnoverDays: input.turnoverDays }),
+        ...(imageUrls !== undefined && { imageUrls }),
       },
       select: propertySelect,
     });

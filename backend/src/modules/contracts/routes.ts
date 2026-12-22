@@ -29,4 +29,36 @@ router.patch('/:id', requireRole(UserRole.LANDLORD), contractController.update);
 router.patch('/:id/terminate', requireRole(UserRole.LANDLORD), contractController.terminate);
 router.patch('/:id/end', requireRole(UserRole.LANDLORD), contractController.end);
 
+// Yêu cầu trả phòng & Checklist bàn giao
+router.post('/:id/checkout-request', requireRole(UserRole.RENTER), contractController.createCheckoutRequest);
+router.get(
+  '/:id/checkout-requests',
+  requireRole(UserRole.LANDLORD, UserRole.RENTER),
+  contractController.listCheckoutRequests
+);
+router.patch(
+  '/checkout-requests/:requestId/respond',
+  requireRole(UserRole.LANDLORD),
+  contractController.respondCheckoutRequest
+);
+router.get(
+  '/:id/handover',
+  requireRole(UserRole.LANDLORD, UserRole.RENTER),
+  contractController.listHandover
+);
+router.post('/:id/handover', requireRole(UserRole.LANDLORD), contractController.saveHandover);
+
+// Người ở cùng / tạm trú thuộc hợp đồng
+router.get(
+  '/:id/occupants',
+  requireRole(UserRole.LANDLORD, UserRole.RENTER),
+  contractController.listOccupants
+);
+router.post('/:id/occupants', requireRole(UserRole.LANDLORD), contractController.addOccupant);
+router.delete(
+  '/occupants/:occupantId',
+  requireRole(UserRole.LANDLORD),
+  contractController.removeOccupant
+);
+
 export default router;

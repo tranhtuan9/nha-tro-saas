@@ -20,6 +20,8 @@ export const createPropertySchema = z.object({
   description: z.string().trim().max(2000).optional(),
   electricityUnitPrice: z.number().min(0, 'Đơn giá điện không được âm'),
   waterUnitPrice: z.number().min(0, 'Đơn giá nước không được âm'),
+  turnoverDays: z.number().int('Số ngày đệm phải là số nguyên').min(0, 'Số ngày đệm không được âm').max(30, 'Số ngày đệm tối đa 30 ngày').optional(),
+  images: z.array(z.string().min(1)).max(5, 'Chỉ được đính kèm tối đa 5 ảnh').optional(),
 });
 
 export const updatePropertySchema = z
@@ -29,6 +31,8 @@ export const updatePropertySchema = z
     description: z.string().trim().max(2000).optional(),
     electricityUnitPrice: z.number().min(0, 'Đơn giá điện không được âm').optional(),
     waterUnitPrice: z.number().min(0, 'Đơn giá nước không được âm').optional(),
+    turnoverDays: z.number().int('Số ngày đệm phải là số nguyên').min(0, 'Số ngày đệm không được âm').max(30, 'Số ngày đệm tối đa 30 ngày').optional(),
+    images: z.array(z.string().min(1)).max(5, 'Chỉ được đính kèm tối đa 5 ảnh').optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Cần cung cấp ít nhất một trường để cập nhật',

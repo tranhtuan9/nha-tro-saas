@@ -6,6 +6,7 @@ import { createPayment, getApiErrorMessage, notifyApp } from "@/lib/api";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { RenterCheckoutSection } from "@/components/RenterCheckoutSection";
 import {
   currentBillingMonth,
   formatBillingMonth,
@@ -182,6 +183,12 @@ export default function RenterOverviewPage() {
             Chi tiết hợp đồng →
           </Link>
         </div>
+
+        {activeContract && activeContract.status === "ACTIVE" && (
+          <div className="lg:col-span-2">
+            <RenterCheckoutSection contractId={activeContract.id} />
+          </div>
+        )}
 
         {/* Chỉ số điện nước kỳ gần nhất */}
         <div className="flex flex-col rounded-lg border border-border bg-surface shadow-card">

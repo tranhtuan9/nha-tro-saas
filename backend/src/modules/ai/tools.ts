@@ -226,7 +226,9 @@ const toolDefinitions: ToolDefinition[] = [
             areaM2: room.areaM2,
             basePrice: room.basePrice,
             status: room.status,
+            availableFrom: room.availableFrom,
             amenities: room.amenities,
+            imageCount: room.imageUrls.length,
             description: truncate(room.description),
           }))
         ),
@@ -281,7 +283,9 @@ const toolDefinitions: ToolDefinition[] = [
           areaM2: true,
           basePrice: true,
           status: true,
+          availableFrom: true,
           amenities: true,
+          imageUrls: true,
           description: true,
           property: {
             select: {
@@ -327,7 +331,9 @@ const toolDefinitions: ToolDefinition[] = [
             areaM2: room.areaM2 === null ? null : room.areaM2.toString(),
             basePrice: room.basePrice.toString(),
             status: room.status,
+            availableFrom: room.availableFrom ? room.availableFrom.toISOString().slice(0, 10) : null,
             amenities: room.amenities,
+            imageCount: room.imageUrls.length,
             description: truncate(room.description),
             propertyDescription: truncate(room.property.description),
             electricityUnitPrice: room.property.electricityUnitPrice.toString(),

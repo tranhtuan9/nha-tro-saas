@@ -18,6 +18,8 @@ const supportRequestSelect = {
   status: true,
   response: true,
   responseAttachmentUrls: true,
+  repairCost: true,
+  billedInvoiceId: true,
   respondedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -36,7 +38,10 @@ type SupportRequestDetailRow = Prisma.SupportRequestGetPayload<{
 }>;
 
 function serializeSupportRequest(row: SupportRequestRow) {
-  return { ...row };
+  return {
+    ...row,
+    repairCost: row.repairCost === null ? null : row.repairCost.toString(),
+  };
 }
 
 /**
@@ -244,6 +249,9 @@ export async function respondSupportRequest(
   }
   if (input.responseAttachments !== undefined) {
     data.responseAttachmentUrls = await saveSupportImages(input.responseAttachments, 'landlord');
+  }
+  if (input.repairCost !== undefined) {
+    data.repairCost = input.repairCost;
   }
 
   const updated = await db.supportRequest.update({

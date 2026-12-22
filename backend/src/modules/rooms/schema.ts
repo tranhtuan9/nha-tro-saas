@@ -23,6 +23,7 @@ export const createRoomSchema = z.object({
   areaM2: z.number().min(0, 'Diện tích không được âm').optional(),
   basePrice: z.number().min(0, 'Giá thuê không được âm'),
   amenities: amenitiesSchema.optional(),
+  images: z.array(z.string().min(1)).max(5, 'Chỉ được đính kèm tối đa 5 ảnh').optional(),
   description: z.string().trim().max(2000).optional(),
 });
 
@@ -33,6 +34,7 @@ export const updateRoomSchema = z
     areaM2: z.number().min(0, 'Diện tích không được âm').optional(),
     basePrice: z.number().min(0, 'Giá thuê không được âm').optional(),
     amenities: amenitiesSchema.optional(),
+    images: z.array(z.string().min(1)).max(5, 'Chỉ được đính kèm tối đa 5 ảnh').optional(),
     description: z.string().trim().max(2000).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {

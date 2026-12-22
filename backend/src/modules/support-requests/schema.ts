@@ -38,6 +38,12 @@ export const respondSupportRequestSchema = z.object({
     .array(z.string().min(1))
     .max(3, 'Chỉ được đính kèm tối đa 3 ảnh')
     .optional(),
+  repairCost: z
+    .number()
+    .min(0, 'Chi phí sửa chữa không được âm')
+    .max(999999999999, 'Chi phí sửa chữa vượt quá giới hạn')
+    .nullable()
+    .optional(),
 });
 
 export const supportRequestListQuerySchema = z.object({

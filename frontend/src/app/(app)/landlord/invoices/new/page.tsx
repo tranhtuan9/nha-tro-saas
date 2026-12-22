@@ -506,6 +506,17 @@ export default function CreateInvoicePage() {
                   <span>Dịch vụ ({activePreview.lineItems.length}):</span>
                   <span className="font-semibold text-slate-900">{formatCurrency(activePreview.serviceAmount)}</span>
                 </div>
+                {activePreview.repairItems && activePreview.repairItems.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs space-y-1">
+                    <p className="font-semibold text-amber-800">Đã cộng chi phí sửa chữa từ phản ánh:</p>
+                    {activePreview.repairItems.map((r) => (
+                      <div key={r.id} className="flex justify-between text-amber-900">
+                        <span className="truncate pr-2">• {r.title}</span>
+                        <span className="font-medium whitespace-nowrap">{formatCurrency(r.repairCost)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="border-t border-slate-200 pt-4 flex justify-between items-baseline">
                   <span className="font-bold text-slate-900 text-base">Tổng cộng:</span>

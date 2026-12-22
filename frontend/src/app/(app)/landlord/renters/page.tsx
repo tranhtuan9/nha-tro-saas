@@ -15,6 +15,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { Tabs } from "@/components/ui/Tabs";
+import { ContractExtrasModal } from "@/components/ContractExtrasModal";
 import { useAuth } from "@/lib/auth-context";
 import { daysUntilDate, formatCurrency, formatDate, formatPhone, isValidEmail, toDateInputValue } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
@@ -599,6 +600,7 @@ export default function RentersPage() {
   const [endError, setEndError] = useState<string | null>(null);
   const [terminateTarget, setTerminateTarget] = useState<Contract | null>(null);
   const [terminateReason, setTerminateReason] = useState("");
+  const [extrasTarget, setExtrasTarget] = useState<{ id: string; roomCode?: string } | null>(null);
   const [terminateBusy, setTerminateBusy] = useState(false);
   const [terminateError, setTerminateError] = useState<string | null>(null);
 
@@ -881,6 +883,11 @@ export default function RentersPage() {
               onClick={() => setContractModal({ mode: "edit", contract })}
             >
               Sửa
+            </ActionButton>
+            <ActionButton
+              onClick={() => setExtrasTarget({ id: contract.id })}
+            >
+              Hồ sơ / Bàn giao
             </ActionButton>
             <ActionButton onClick={() => setRenewTarget(contract)}>Gia hạn</ActionButton>
             <ActionButton onClick={() => void openSettlement(contract, "end")}>
@@ -1179,6 +1186,12 @@ export default function RentersPage() {
           error={settlementError}
         />
       </FormModal>
+
+      <ContractExtrasModal
+        contractId={extrasTarget?.id ?? null}
+        roomCode={extrasTarget?.roomCode}
+        onClose={() => setExtrasTarget(null)}
+      />
     </div>
   );
 }

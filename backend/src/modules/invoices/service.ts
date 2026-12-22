@@ -231,6 +231,7 @@ type BuiltInvoice = {
   electricityAmount: Prisma.Decimal;
   waterAmount: Prisma.Decimal;
   serviceAmount: Prisma.Decimal;
+  repairItems: Array<{ id: string; title: string; repairCost: Prisma.Decimal }>;
   totalAmount: Prisma.Decimal;
   lineItems: LineItemDraft[];
   issueDate: Date;
@@ -416,10 +417,28 @@ async function buildInvoiceData(
       });
     }
   }
-  const serviceAmount = lineItems.reduce(
-    (sum, item) => sum.plus(item.amount),
+  const pendingRepairs = await tx.supportRequest.findMany({
+    where: {
+      renterId: contract.renterId,
+      status: 'RESOLVED',
+      billedInvoiceId: null,
+      repairCost: { gt: 0 },
+    },
+    select: { id: true, title: true, repairCost: true },
+  });
+  const repairItems = pendingRepairs.map((r) => ({
+    id: r.id,
+    title: r.title,
+    repairCost: r.repairCost ?? new Prisma.Decimal(0),
+  }));
+  const repairTotal = repairItems.reduce(
+    (sum, item) => sum.plus(item.repairCost),
     new Prisma.Decimal(0)
   );
+
+  const serviceAmount = lineItems
+    .reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0))
+    .plus(repairTotal);
   const totalAmount = rentAmount.plus(electricityAmount).plus(waterAmount).plus(serviceAmount);
 
   assertAmountInRange(electricityAmount);
@@ -450,6 +469,7 @@ async function buildInvoiceData(
     electricityAmount,
     waterAmount,
     serviceAmount,
+    repairItems,
     totalAmount,
     lineItems,
     issueDate,
@@ -472,6 +492,11 @@ function serializeBuiltInvoice(built: BuiltInvoice) {
     electricityAmount: built.electricityAmount.toString(),
     waterAmount: built.waterAmount.toString(),
     serviceAmount: built.serviceAmount.toString(),
+    repairItems: built.repairItems.map((item) => ({
+      id: item.id,
+      title: item.title,
+      repairCost: item.repairCost.toString(),
+    })),
     totalAmount: built.totalAmount.toString(),
     issueDate: dateOnlyToString(built.issueDate),
     dueDate: dateOnlyToString(built.dueDate),
@@ -548,6 +573,13 @@ export async function createInvoice(context: TenantContext, input: CreateInvoice
           dueDate: built.dueDate,
         },
       });
+
+      if (built.repairItems.length > 0) {
+        await tx.supportRequest.updateMany({
+          where: { id: { in: built.repairItems.map((r) => r.id) } },
+          data: { billedInvoiceId: invoice.id },
+        });
+      }
 
       if (built.lineItems.length > 0) {
         await invoiceLineItemWriter.createMany(

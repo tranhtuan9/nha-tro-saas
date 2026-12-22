@@ -52,12 +52,14 @@ interface SupportImagePickerProps {
   images: string[];
   onChange: (next: string[]) => void;
   label?: string;
+  maxImages?: number;
 }
 
 export function SupportImagePicker({
   images,
   onChange,
   label = "Ảnh đính kèm (tối đa 3 ảnh)",
+  maxImages = MAX_IMAGES,
 }: SupportImagePickerProps) {
   const [pickError, setPickError] = useState<string | null>(null);
 
@@ -67,9 +69,9 @@ export function SupportImagePicker({
     if (files.length === 0) return;
 
     setPickError(null);
-    const remaining = MAX_IMAGES - images.length;
+    const remaining = maxImages - images.length;
     if (remaining <= 0) {
-      setPickError(`Chỉ được đính kèm tối đa ${MAX_IMAGES} ảnh.`);
+      setPickError(`Chỉ được đính kèm tối đa ${maxImages} ảnh.`);
       return;
     }
 
@@ -95,7 +97,7 @@ export function SupportImagePicker({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-xs font-bold text-slate-700">{label}</label>
-        {images.length < MAX_IMAGES && (
+        {images.length < maxImages && (
           <label className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
             + Chọn ảnh
             <input

@@ -14,6 +14,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionButton, RowActions } from "@/components/ui/RowActions";
 import { Tabs } from "@/components/ui/Tabs";
+import { SupportImageGallery, SupportImagePicker } from "@/components/SupportImagePicker";
 import { useAuth } from "@/lib/auth-context";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { usePagedList } from "@/lib/use-paged-list";
@@ -68,6 +69,10 @@ function PropertyFormModal({ mode, property, open, onClose, onSaved }: PropertyF
   const [description, setDescription] = useState(property?.description ?? "");
   const [electricity, setElectricity] = useState(property?.electricityUnitPrice ?? "");
   const [water, setWater] = useState(property?.waterUnitPrice ?? "");
+  const [turnoverDays, setTurnoverDays] = useState(
+    property?.turnoverDays !== undefined ? String(property.turnoverDays) : "0"
+  );
+  const [images, setImages] = useState<string[]>(property?.imageUrls ?? []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -101,6 +106,8 @@ function PropertyFormModal({ mode, property, open, onClose, onSaved }: PropertyF
           description: description.trim() || undefined,
           electricityUnitPrice: elec,
           waterUnitPrice: waterAmount,
+          turnoverDays: Number(turnoverDays || 0),
+          ...(images.length > 0 && { images }),
         });
         notifyApp({ tone: "success", message: "Đã thêm nhà trọ mới" });
       } else if (mode === "edit") {
@@ -110,6 +117,8 @@ function PropertyFormModal({ mode, property, open, onClose, onSaved }: PropertyF
           description: description.trim(),
           electricityUnitPrice: elec,
           waterUnitPrice: waterAmount,
+          turnoverDays: Number(turnoverDays || 0),
+          images,
         });
         notifyApp({ tone: "success", message: "Đã lưu thay đổi nhà trọ" });
       } else {
@@ -158,7 +167,16 @@ function PropertyFormModal({ mode, property, open, onClose, onSaved }: PropertyF
               error={Boolean(errors.address)}
             />
           </Field>
-          <Field label="Mô tả" htmlFor="property-description">
+          <Field label="Số ngày đệm dọn phòng (ngày)" htmlFor="property-turnover">
+          <TextInput
+            id="property-turnover"
+            inputMode="numeric"
+            value={turnoverDays}
+            onChange={(event) => setTurnoverDays(event.target.value)}
+            placeholder="Ví dụ: 3"
+          />
+        </Field>
+        <Field label="Mô tả" htmlFor="property-description">
             <Textarea
               id="property-description"
               value={description}
@@ -166,6 +184,12 @@ function PropertyFormModal({ mode, property, open, onClose, onSaved }: PropertyF
               rows={3}
             />
           </Field>
+          <SupportImagePicker
+            images={images}
+            onChange={setImages}
+            maxImages={5}
+            label="Ảnh thực tế nhà trọ (tối đa 5 ảnh)"
+          />
         </>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -236,6 +260,7 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
   const [area, setArea] = useState(room?.areaM2 ?? "");
   const [basePrice, setBasePrice] = useState(room?.basePrice ?? "");
   const [amenities, setAmenities] = useState<string[]>(room?.amenities ?? []);
+  const [images, setImages] = useState<string[]>(room?.imageUrls ?? []);
   const [description, setDescription] = useState(room?.description ?? "");
 
   function toggleAmenity(label: string) {
@@ -272,6 +297,7 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
           roomCode: roomCode.trim(),
           basePrice: price,
           amenities,
+          ...(images.length > 0 && { images }),
           ...(areaValue !== null && { areaM2: areaValue }),
           ...(descriptionValue && { description: descriptionValue }),
         });
@@ -282,6 +308,7 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
           roomCode: roomCode.trim(),
           basePrice: price,
           amenities,
+          images,
           areaM2: areaValue,
           description: descriptionValue,
         });
@@ -386,6 +413,12 @@ function RoomFormModal({ mode, room, properties, open, onClose, onSaved }: RoomF
           })}
         </div>
       </Field>
+      <SupportImagePicker
+        images={images}
+        onChange={setImages}
+        maxImages={5}
+        label="Ảnh thực tế phòng (tối đa 5 ảnh)"
+      />
       {mode === "edit" && (
         <p className="text-xs text-muted">
           Chỉ được chuyển phòng sang nhà trọ khác khi phòng chưa phát sinh hợp đồng, chỉ số điện nước
@@ -633,7 +666,14 @@ export default function PropertiesPage() {
       header: "Phòng",
       cell: (room) => (
         <div className="min-w-0">
-          <p className="font-semibold text-ink">{room.roomCode}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-semibold text-ink">{room.roomCode}</p>
+            {room.availableFrom && room.availableFrom > new Date().toISOString().slice(0, 10) && (
+              <Badge tone="warning">
+                Đang dọn đến {room.availableFrom.slice(8, 10)}/{room.availableFrom.slice(5, 7)}
+              </Badge>
+            )}
+          </div>
           <p className="text-xs text-muted">{propertyById.get(room.propertyId)?.name ?? "—"}</p>
           {room.amenities && room.amenities.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
@@ -650,6 +690,7 @@ export default function PropertiesPage() {
               )}
             </div>
           )}
+          <SupportImageGallery urls={room.imageUrls} />
         </div>
       ),
     },

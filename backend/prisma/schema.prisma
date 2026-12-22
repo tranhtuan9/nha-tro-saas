@@ -142,6 +142,9 @@ model Tenant {
   aiConversations  AiConversation[]
   chatThreads      ChatThread[]
   chatMessages     ChatMessage[]
+  checkoutRequests CheckoutRequest[]
+  handoverChecklists HandoverChecklist[]
+  contractOccupants  ContractOccupant[]
   aiMessages       AiMessage[]
 
   @@map("tenants")
@@ -171,6 +174,7 @@ model User {
   landlordChatThreads ChatThread[]         @relation("LandlordChatThreads")
   renterChatThreads   ChatThread[]         @relation("RenterChatThreads")
   sentChatMessages    ChatMessage[]        @relation("SentChatMessages")
+  checkoutRequests    CheckoutRequest[]    @relation("RenterCheckoutRequests")
 
   @@unique([tenantId, phone], name: "uq_user_tenant_phone")
   @@unique([tenantId, nationalId], name: "uq_user_tenant_national_id")
@@ -202,6 +206,8 @@ model Property {
   description          String?  @db.Text
   electricityUnitPrice Decimal  @map("electricity_unit_price") @db.Decimal(12, 0)
   waterUnitPrice       Decimal  @map("water_unit_price") @db.Decimal(12, 0)
+  turnoverDays         Int      @default(0) @map("turnover_days")
+  imageUrls            String[] @default([]) @map("image_urls")
   isActive             Boolean  @default(true) @map("is_active")
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -220,9 +226,11 @@ model Room {
   roomCode    String     @map("room_code") @db.VarChar(30)
   areaM2      Decimal?   @map("area_m2") @db.Decimal(6, 2)
   basePrice   Decimal    @map("base_price") @db.Decimal(12, 0)
-  status      RoomStatus @default(AVAILABLE)
-  amenities   String[]   @default([]) @map("amenities")
-  description String?    @db.Text
+  status        RoomStatus @default(AVAILABLE)
+  availableFrom DateTime?  @map("available_from") @db.Date
+  amenities     String[]   @default([]) @map("amenities")
+  imageUrls     String[]   @default([]) @map("image_urls")
+  description   String?    @db.Text
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
 
   tenant        Tenant         @relation(fields: [tenantId], references: [id])
@@ -254,6 +262,9 @@ model Contract {
   room     Room      @relation(fields: [roomId], references: [id])
   renter   User      @relation("RenterContracts", fields: [renterId], references: [id])
   invoices Invoice[]
+  checkoutRequests   CheckoutRequest[]
+  handoverChecklists HandoverChecklist[]
+  occupants          ContractOccupant[]
 
   @@index([tenantId])
   @@index([roomId])
@@ -433,6 +444,8 @@ model SupportRequest {
   status                 SupportStatus @default(OPEN)
   response               String?       @db.Text
   responseAttachmentUrls String[]      @default([]) @map("response_attachment_urls")
+  repairCost             Decimal?      @map("repair_cost") @db.Decimal(12, 0)
+  billedInvoiceId        String?       @map("billed_invoice_id") @db.Uuid
   respondedAt            DateTime?     @map("responded_at") @db.Timestamptz
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -515,4 +528,71 @@ model ChatMessage {
 
   @@index([tenantId, threadId, createdAt])
   @@map("chat_messages")
+}
+
+enum CheckoutRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum HandoverPhase {
+  CHECK_IN
+  CHECK_OUT
+}
+
+model CheckoutRequest {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String                @map("tenant_id") @db.Uuid
+  contractId    String                @map("contract_id") @db.Uuid
+  renterId      String                @map("renter_id") @db.Uuid
+  requestedDate DateTime              @map("requested_date") @db.Date
+  reason        String                @db.Text
+  status        CheckoutRequestStatus @default(PENDING)
+  landlordNote  String?               @map("landlord_note") @db.Text
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  renter   User     @relation("RenterCheckoutRequests", fields: [renterId], references: [id])
+
+  @@index([tenantId, status])
+  @@index([contractId])
+  @@map("checkout_requests")
+}
+
+model HandoverChecklist {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  contractId     String        @map("contract_id") @db.Uuid
+  phase          HandoverPhase
+  items          Json          @default("[]")
+  attachmentUrls String[]      @default([]) @map("attachment_urls")
+  note           String?       @db.Text
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, phase], name: "uq_handover_contract_phase")
+  @@index([tenantId, contractId])
+  @@map("handover_checklists")
+}
+
+model ContractOccupant {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  contractId   String   @map("contract_id") @db.Uuid
+  fullName     String   @map("full_name") @db.VarChar(150)
+  phone        String?  @db.VarChar(20)
+  nationalId   String?  @map("national_id") @db.VarChar(20)
+  relationship String?  @db.VarChar(60)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, contractId])
+  @@map("contract_occupants")
 }

@@ -17,13 +17,14 @@ const MIME_TO_EXT: Record<string, string> = {
 const DATA_URL_REGEX = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 async function saveImagesToFolder(
-  folder: 'support' | 'chat',
+  folder: 'support' | 'chat' | 'properties' | 'rooms' | 'handover',
   items: string[],
-  prefix: 'renter' | 'landlord'
+  prefix: 'renter' | 'landlord',
+  maxImages: number = MAX_IMAGES
 ): Promise<string[]> {
   if (!items || items.length === 0) return [];
-  if (items.length > MAX_IMAGES) {
-    throw ApiError.badRequest('TOO_MANY_IMAGES', `Chỉ được đính kèm tối đa ${MAX_IMAGES} ảnh`);
+  if (items.length > maxImages) {
+    throw ApiError.badRequest('TOO_MANY_IMAGES', `Chỉ được đính kèm tối đa ${maxImages} ảnh`);
   }
 
   const targetDir = path.join(UPLOADS_ROOT, folder);
@@ -84,4 +85,16 @@ export async function saveChatImages(
   prefix: 'renter' | 'landlord'
 ): Promise<string[]> {
   return saveImagesToFolder('chat', items, prefix);
+}
+
+export async function savePropertyImages(items: string[]): Promise<string[]> {
+  return saveImagesToFolder('properties', items, 'landlord', 5);
+}
+
+export async function saveRoomImages(items: string[]): Promise<string[]> {
+  return saveImagesToFolder('rooms', items, 'landlord', 5);
+}
+
+export async function saveHandoverImages(items: string[]): Promise<string[]> {
+  return saveImagesToFolder('handover', items, 'landlord', 5);
 }
