@@ -378,7 +378,7 @@ async function buildInvoiceData(
     billingMonth: inputMonth,
     startDate: contract.startDate,
     endDate: contract.endDate,
-    enabled: Boolean(input.prorateRent),
+    enabled: true,
   });
 
   // Dịch vụ: chỉ từ danh mục đang hoạt động của nhà trọ của phòng.

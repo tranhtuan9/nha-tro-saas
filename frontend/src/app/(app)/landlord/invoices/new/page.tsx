@@ -41,7 +41,6 @@ export default function CreateInvoicePage() {
   const [selectedPropertyId, setSelectedPropertyId] = useState("");
   const [selectedContractId, setSelectedContractId] = useState("");
   const [billingMonth, setBillingMonth] = useState(currentBillingMonth());
-  const [prorateRent, setProrateRent] = useState(false);
   const [excludedServiceIds, setExcludedServiceIds] = useState<Record<string, boolean>>({});
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [previewState, setPreviewState] = useState<{
@@ -195,9 +194,9 @@ export default function CreateInvoicePage() {
   const previewRequestKey = useMemo(
     () =>
       canPreview
-        ? JSON.stringify({ contractId, billingMonth, services: serviceInputs, prorateRent })
+        ? JSON.stringify({ contractId, billingMonth, services: serviceInputs })
         : null,
-    [canPreview, contractId, billingMonth, serviceInputs, prorateRent]
+    [canPreview, contractId, billingMonth, serviceInputs]
   );
   const preview = previewRequestKey && previewState?.key === previewRequestKey ? previewState.data : null;
   const previewing = Boolean(previewRequestKey && loadingPreviewKey === previewRequestKey);
@@ -219,7 +218,6 @@ export default function CreateInvoicePage() {
           contractId,
           billingMonth,
           services: serviceInputs,
-          prorateRent,
         });
         if (!cancelled) {
           setPreviewState({ key: requestKey, data, error: null });
@@ -243,7 +241,7 @@ export default function CreateInvoicePage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [previewRequestKey, contractId, billingMonth, serviceInputs, prorateRent]);
+  }, [previewRequestKey, contractId, billingMonth, serviceInputs]);
 
   // Preview chỉ hiển thị khi hợp đồng sẵn sàng lập hóa đơn kỳ này
   const activePreview =
@@ -265,7 +263,6 @@ export default function CreateInvoicePage() {
         contractId,
         billingMonth,
         services: serviceInputs,
-        prorateRent,
       });
       notifyApp({ tone: "success", message: "Đã lập hóa đơn thành công" });
       router.push("/landlord/invoices");
@@ -487,18 +484,6 @@ export default function CreateInvoicePage() {
               <div className="py-8 text-center text-xs text-slate-400">Đang tính toán lại...</div>
             ) : activePreview ? (
               <div className="space-y-3.5 text-sm">
-                <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 rounded border-slate-300 text-blue-600"
-                    checked={prorateRent}
-                    onChange={(e) => setProrateRent(e.target.checked)}
-                  />
-                  <span>
-                    Tính tiền phòng theo số ngày ở thực tế (Pro-rata) nếu hợp đồng bắt đầu/kết thúc giữa tháng
-                  </span>
-                </label>
-
                 <div className="flex justify-between items-center text-slate-600">
                   <span>
                     Tiền phòng
