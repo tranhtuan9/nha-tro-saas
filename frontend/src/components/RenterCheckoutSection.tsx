@@ -10,7 +10,12 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Field, TextInput, Textarea } from "@/components/ui/form";
 import { SupportImageGallery } from "@/components/SupportImagePicker";
-import type { ApiEnvelope, CheckoutRequestItem, HandoverChecklistItem } from "@/lib/types";
+import type {
+  ApiEnvelope,
+  CheckoutRequestItem,
+  ContractOccupantItem,
+  HandoverChecklistItem,
+} from "@/lib/types";
 
 export function RenterCheckoutSection({ contractId }: { contractId: string }) {
   const [openModal, setOpenModal] = useState(false);
@@ -27,6 +32,11 @@ export function RenterCheckoutSection({ contractId }: { contractId: string }) {
   const handoverSwr = useSWR<HandoverChecklistItem[]>(
     `/contracts/${contractId}/handover`,
     async (url: string) => (await api.get<ApiEnvelope<HandoverChecklistItem[]>>(url)).data.data
+  );
+
+  const occupantsSwr = useSWR<ContractOccupantItem[]>(
+    `/contracts/${contractId}/occupants`,
+    async (url: string) => (await api.get<ApiEnvelope<ContractOccupantItem[]>>(url)).data.data
   );
 
   const hasPending = (checkoutSwr.data ?? []).some((r) => r.status === "PENDING");
@@ -107,6 +117,23 @@ export function RenterCheckoutSection({ contractId }: { contractId: string }) {
           <SupportImageGallery urls={h.attachmentUrls} />
         </div>
       ))}
+
+      {(occupantsSwr.data ?? []).length > 0 && (
+        <div className="rounded-lg border border-border p-3 text-xs space-y-1.5">
+          <p className="font-semibold text-ink">
+            Người ở cùng / Tạm trú ({occupantsSwr.data?.length ?? 0})
+          </p>
+          <ul className="space-y-1 text-muted">
+            {occupantsSwr.data?.map((occ) => (
+              <li key={occ.id}>
+                • <span className="font-medium text-ink">{occ.fullName}</span>
+                {occ.relationship ? ` (${occ.relationship})` : ""} · SĐT: {occ.phone ?? "—"} · CCCD:{" "}
+                {occ.nationalId ?? "—"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <Modal
         open={openModal}
