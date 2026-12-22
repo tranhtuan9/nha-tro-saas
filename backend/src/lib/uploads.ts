@@ -16,6 +16,50 @@ const MIME_TO_EXT: Record<string, string> = {
 
 const DATA_URL_REGEX = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
+async function uploadToCloudinary(
+  dataUrl: string,
+  folder: string
+): Promise<string | null> {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    return null;
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const fullFolder = `nha-tro-saas/${folder}`;
+  const signaturePayload = `folder=${fullFolder}&timestamp=${timestamp}${apiSecret}`;
+  const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
+
+  const form = new FormData();
+  form.append('file', dataUrl);
+  form.append('api_key', apiKey);
+  form.append('timestamp', String(timestamp));
+  form.append('folder', fullFolder);
+  form.append('signature', signature);
+
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
+    { method: 'POST', body: form }
+  );
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw ApiError.badRequest(
+      'UPLOAD_FAILED',
+      `Không thể tải ảnh lên Cloudinary${errText ? `: ${errText.slice(0, 120)}` : ''}`
+    );
+  }
+
+  const result = (await response.json()) as { secure_url?: string };
+  if (!result.secure_url) {
+    throw ApiError.badRequest('UPLOAD_FAILED', 'Cloudinary không trả về đường dẫn ảnh');
+  }
+  return result.secure_url;
+}
+
 async function saveImagesToFolder(
   folder: 'support' | 'chat' | 'properties' | 'rooms' | 'handover',
   items: string[],
@@ -29,12 +73,12 @@ async function saveImagesToFolder(
 
   const targetDir = path.join(UPLOADS_ROOT, folder);
   const existingRegex = new RegExp(`^\\/uploads\\/${folder}\\/[a-z]+-[0-9a-f-]+\\.(?:jpg|png|webp)$`);
-  await fs.mkdir(targetDir, { recursive: true });
+  const cloudinaryRegex = /^https:\/\/res\.cloudinary\.com\/.+$/;
   const savedUrls: string[] = [];
 
   for (const raw of items) {
     const trimmed = raw.trim();
-    if (existingRegex.test(trimmed)) {
+    if (existingRegex.test(trimmed) || cloudinaryRegex.test(trimmed)) {
       savedUrls.push(trimmed);
       continue;
     }
@@ -57,6 +101,13 @@ async function saveImagesToFolder(
       );
     }
 
+    const cloudUrl = await uploadToCloudinary(trimmed, folder);
+    if (cloudUrl) {
+      savedUrls.push(cloudUrl);
+      continue;
+    }
+
+    await fs.mkdir(targetDir, { recursive: true });
     const filename = `${prefix}-${crypto.randomUUID()}.${ext}`;
     await fs.writeFile(path.join(targetDir, filename), buffer);
     savedUrls.push(`/uploads/${folder}/${filename}`);
