@@ -73,12 +73,12 @@ async function saveImagesToFolder(
 
   const targetDir = path.join(UPLOADS_ROOT, folder);
   const existingRegex = new RegExp(`^\\/uploads\\/${folder}\\/[a-z]+-[0-9a-f-]+\\.(?:jpg|png|webp)$`);
-  const cloudinaryRegex = /^https:\/\/res\.cloudinary\.com\/.+$/;
+  const remoteUrlRegex = /^https?:\/\/.+$/;
   const savedUrls: string[] = [];
 
   for (const raw of items) {
     const trimmed = raw.trim();
-    if (existingRegex.test(trimmed) || cloudinaryRegex.test(trimmed)) {
+    if (existingRegex.test(trimmed) || remoteUrlRegex.test(trimmed)) {
       savedUrls.push(trimmed);
       continue;
     }

@@ -138,6 +138,7 @@ async function createProperty(input: {
   address: string;
   electricityUnitPrice: number;
   waterUnitPrice: number;
+  imageUrls?: string[];
   isActive?: boolean;
 }): Promise<Property> {
   return prisma.property.create({
@@ -147,6 +148,7 @@ async function createProperty(input: {
       address: input.address,
       electricityUnitPrice: input.electricityUnitPrice,
       waterUnitPrice: input.waterUnitPrice,
+      imageUrls: input.imageUrls ?? [],
       isActive: input.isActive ?? true,
     },
   });
@@ -178,6 +180,7 @@ async function createRoom(input: {
   basePrice: number;
   status: RoomStatus;
   amenities?: string[];
+  imageUrls?: string[];
   description?: string;
 }) {
   return prisma.room.create({
@@ -189,6 +192,7 @@ async function createRoom(input: {
       basePrice: input.basePrice,
       status: input.status,
       amenities: input.amenities ?? [],
+      imageUrls: input.imageUrls ?? [],
       description: input.description ?? null,
     },
   });
@@ -621,6 +625,10 @@ async function main(): Promise<void> {
     address: '12 Ngõ 45 Cầu Giấy, Hà Nội',
     electricityUnitPrice: 3500,
     waterUnitPrice: 15000,
+    imageUrls: [
+      'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80',
+    ],
   });
   const binhProperty2 = await createProperty({
     tenantId: binhMinh.id,
@@ -628,6 +636,9 @@ async function main(): Promise<void> {
     address: '88 Trần Duy Hưng, Hà Nội',
     electricityUnitPrice: 3800,
     waterUnitPrice: 18000,
+    imageUrls: [
+      'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+    ],
   });
   const hoaProperty = await createProperty({
     tenantId: hoaMai.id,
@@ -678,6 +689,9 @@ async function main(): Promise<void> {
     basePrice: 3500000,
     status: RoomStatus.OCCUPIED,
     amenities: ['Máy lạnh', 'Nội thất cơ bản', 'Tủ lạnh', 'Giờ tự do'],
+    imageUrls: [
+      'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=800&q=80',
+    ],
     description: 'Tầng 1, cửa sổ lớn',
   });
   const room102 = await createRoom({
@@ -687,6 +701,9 @@ async function main(): Promise<void> {
     basePrice: 3200000,
     status: RoomStatus.OCCUPIED,
     amenities: ['Máy lạnh', 'Gác lửng', 'Giờ tự do'],
+    imageUrls: [
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80',
+    ],
   });
   const room103 = await createRoom({
     property: binhProperty1,
@@ -695,6 +712,9 @@ async function main(): Promise<void> {
     basePrice: 3800000,
     status: RoomStatus.OCCUPIED,
     amenities: ['Máy lạnh', 'Nội thất đầy đủ', 'Tủ lạnh', 'Máy giặt', 'Ban công'],
+    imageUrls: [
+      'https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=800&q=80',
+    ],
     description: 'Phòng góc, ban công',
   });
   const room104 = await createRoom({
@@ -1467,6 +1487,9 @@ async function main(): Promise<void> {
     basePrice: 3100000,
     status: RoomStatus.OCCUPIED,
     amenities: ['Máy lạnh', 'Nội thất đầy đủ', 'Ban công'],
+    imageUrls: [
+      'https://images.unsplash.com/photo-1560185007-cde436f6a4d0?auto=format&fit=crop&w=800&q=80',
+    ],
     description: 'Phòng mới nhận giữa tháng (demo Pro-rata)',
   });
   const midMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 15));
