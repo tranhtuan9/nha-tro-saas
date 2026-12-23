@@ -36,11 +36,15 @@ export default function LandlordOverviewPage() {
     refreshInterval: 8000,
     revalidateOnFocus: true,
   });
+  const allSummary = useSWR<InvoiceSummary>(["invoice-summary", "all"], () => getInvoiceSummary(), {
+    refreshInterval: 8000,
+    revalidateOnFocus: true,
+  });
 
   const totalRooms = rooms.pagination?.total ?? rooms.rows.length;
   const occupiedRooms = rooms.rows.filter((room) => room.status === "OCCUPIED").length;
   const availableRooms = rooms.rows.filter((room) => room.status === "AVAILABLE").length;
-  const unpaidCount = summary.data?.outstandingCount ?? 0;
+  const unpaidCount = allSummary.data?.outstandingCount ?? 0;
 
   const outstanding = useMemo(
     () => invoices.rows.filter((invoice) => invoice.status === "UNPAID" || invoice.status === "OVERDUE").slice(0, 5),
@@ -108,7 +112,7 @@ export default function LandlordOverviewPage() {
         />
         <KpiCard
           label="Hóa đơn chờ thu"
-          value={summary.isLoading ? "..." : summary.data ? unpaidCount : "0"}
+          value={allSummary.isLoading ? "..." : allSummary.data ? unpaidCount : "0"}
           tone={unpaidCount > 0 ? "warning" : "success"}
           hint={unpaidCount > 0 ? "Cần đôn đốc thanh toán" : "Đã hoàn thành thu tiền"}
         />
