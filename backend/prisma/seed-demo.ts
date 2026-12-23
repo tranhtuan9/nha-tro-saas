@@ -67,6 +67,9 @@ function nextOrderCode(): bigint {
 
 async function resetDatabase(): Promise<void> {
   await prisma.$transaction([
+    prisma.contractOccupant.deleteMany(),
+    prisma.handoverChecklist.deleteMany(),
+    prisma.checkoutRequest.deleteMany(),
     prisma.chatMessage.deleteMany(),
     prisma.chatThread.deleteMany(),
     prisma.aiMessage.deleteMany(),
@@ -138,6 +141,8 @@ async function createProperty(input: {
   address: string;
   electricityUnitPrice: number;
   waterUnitPrice: number;
+  turnoverDays?: number;
+  description?: string;
   imageUrls?: string[];
   isActive?: boolean;
 }): Promise<Property> {
@@ -146,8 +151,10 @@ async function createProperty(input: {
       tenantId: input.tenantId,
       name: input.name,
       address: input.address,
+      description: input.description ?? null,
       electricityUnitPrice: input.electricityUnitPrice,
       waterUnitPrice: input.waterUnitPrice,
+      turnoverDays: input.turnoverDays ?? 0,
       imageUrls: input.imageUrls ?? [],
       isActive: input.isActive ?? true,
     },
@@ -623,8 +630,10 @@ async function main(): Promise<void> {
     tenantId: binhMinh.id,
     name: 'Bình Minh - Cơ sở 1',
     address: '12 Ngõ 45 Cầu Giấy, Hà Nội',
+    description: 'Khu trọ an ninh, khóa vân tay 24/7, có chỗ để xe miễn phí tầng trệt và camera hành lang.',
     electricityUnitPrice: 3500,
     waterUnitPrice: 15000,
+    turnoverDays: 3,
     imageUrls: [
       'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80',
@@ -634,8 +643,10 @@ async function main(): Promise<void> {
     tenantId: binhMinh.id,
     name: 'Bình Minh - Cơ sở 2',
     address: '88 Trần Duy Hưng, Hà Nội',
+    description: 'Gần trường đại học và bến xe buýt, giờ giấc tự do, có thang máy và máy giặt chung.',
     electricityUnitPrice: 3800,
     waterUnitPrice: 18000,
+    turnoverDays: 2,
     imageUrls: [
       'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
     ],
@@ -823,7 +834,8 @@ async function main(): Promise<void> {
     endOffset: 180,
     monthlyRent: 3500000,
     deposit: 3500000,
-    terms: 'Thanh toán trước ngày 10 hằng tháng.',
+    terms:
+      '1. Thanh toán tiền phòng và điện nước trước ngày 10 hằng tháng qua payOS hoặc chuyển khoản.\n2. Tiền cọc 3.500.000 đ được hoàn lại sau khi đối chiếu công nợ và kiểm tra hiện trạng phòng lúc trả.\n3. Khi muốn trả phòng trước hạn cần báo trước ít nhất 15 ngày; tự ý bỏ phòng sẽ mất cọc.\n4. Người ở cùng phải cung cấp CCCD để chủ trọ đăng ký tạm trú theo quy định.',
   });
   const contractBinh = await createContract({
     tenantId: binhMinh.id,
@@ -833,6 +845,8 @@ async function main(): Promise<void> {
     endOffset: 5,
     monthlyRent: 3200000,
     deposit: 3200000,
+    terms:
+      '1. Thanh toán định kỳ từ ngày 01 đến ngày 10 hằng tháng.\n2. Giá điện 3.500 đ/kWh, nước 15.000 đ/m³ theo chỉ số đồng hồ riêng từng phòng.\n3. Giữ gìn vệ sinh chung, không gây ồn ào sau 22h30.\n4. Báo trước tối thiểu 15 ngày khi kết thúc hoặc không gia hạn hợp đồng.',
   });
   const contractChi = await createContract({
     tenantId: binhMinh.id,
@@ -1575,6 +1589,76 @@ async function main(): Promise<void> {
       },
       isRead: true,
       createdAt: minutesAgo(90),
+    },
+  });
+
+  // Người ở cùng (tạm trú) & Checklist bàn giao cho contractAn và contractBinh
+  await prisma.contractOccupant.createMany({
+    data: [
+      {
+        tenantId: binhMinh.id,
+        contractId: contractAn.id,
+        fullName: 'Nguyễn Hoài Bảo',
+        phone: '0912000111',
+        nationalId: '079200001111',
+        relationship: 'Em trai',
+        tempResidenceStatus: 'REGISTERED',
+        tempResidenceRegisteredAt: addDays(today, -170),
+      },
+      {
+        tenantId: binhMinh.id,
+        contractId: contractBinh.id,
+        fullName: 'Trần Minh Khang',
+        phone: '0912000222',
+        nationalId: '079200002222',
+        relationship: 'Bạn cùng phòng',
+        tempResidenceStatus: 'NOT_REGISTERED',
+      },
+    ],
+  });
+
+  await prisma.handoverChecklist.createMany({
+    data: [
+      {
+        tenantId: binhMinh.id,
+        contractId: contractAn.id,
+        phase: 'CHECK_IN',
+        items: [
+          { name: 'Máy lạnh Inverter', condition: 'Hoạt động tốt' },
+          { name: 'Tủ lạnh 90L', condition: 'Hoạt động tốt' },
+          { name: 'Đồng hồ điện / nước', condition: 'Nguyên vẹn, niêm phong' },
+        ],
+        attachmentUrls: [
+          'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80',
+        ],
+        note: 'Bàn giao đầy đủ 2 bộ chìa khóa và thẻ từ cổng.',
+      },
+      {
+        tenantId: binhMinh.id,
+        contractId: contractBinh.id,
+        phase: 'CHECK_IN',
+        items: [
+          { name: 'Máy lạnh', condition: 'Hoạt động tốt' },
+          { name: 'Gác lửng & lan can', condition: 'Chắc chắn' },
+          { name: 'Chìa khóa phòng', condition: 'Đủ 2 bộ' },
+        ],
+        attachmentUrls: [
+          'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=800&q=80',
+        ],
+        note: 'Phòng mới sơn sửa sạch sẽ lúc nhận.',
+      },
+    ],
+  });
+
+  // Yêu cầu trả phòng chờ duyệt cho contractAn (Landlord nguyenvanbinh xem & duyệt ngay)
+  await prisma.checkoutRequest.create({
+    data: {
+      tenantId: binhMinh.id,
+      contractId: contractAn.id,
+      renterId: an.id,
+      requestedDate: addDays(today, 20),
+      reason: 'Chuyển công tác sang quận khác vào cuối tháng.',
+      status: 'PENDING',
     },
   });
 
