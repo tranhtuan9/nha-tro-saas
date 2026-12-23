@@ -609,8 +609,8 @@ export async function saveHandoverChecklist(
 
 function maskNationalId(value: string | null): string | null {
   if (!value) return null;
-  if (value.length <= 4) return '⬢⬢⬢⬢';
-  return `${value.slice(0, 3)}${'⬢'.repeat(Math.max(2, value.length - 5))}${value.slice(-2)}`;
+  if (value.length <= 4) return '••••';
+  return `${value.slice(0, 3)}${'•'.repeat(Math.max(2, value.length - 5))}${value.slice(-2)}`;
 }
 
 export async function listOccupants(context: TenantContext, contractId: string) {

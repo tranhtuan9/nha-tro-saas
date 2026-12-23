@@ -84,8 +84,15 @@ export function ContractExtrasModal({ contractId, roomCode, onClose }: ContractE
   }
 
   async function handleToggleTempResidence(occ: ContractOccupantItem) {
-    const nextStatus =
-      occ.tempResidenceStatus === "REGISTERED" ? "NOT_REGISTERED" : "REGISTERED";
+    const isRegistered = occ.tempResidenceStatus === "REGISTERED";
+    if (
+      isRegistered &&
+      typeof window !== "undefined" &&
+      !window.confirm(`Xác nhận hủy trạng thái đã đăng ký tạm trú của ${occ.fullName}?`)
+    ) {
+      return;
+    }
+    const nextStatus = isRegistered ? "NOT_REGISTERED" : "REGISTERED";
     try {
       await api.patch(`/contracts/occupants/${occ.id}`, {
         tempResidenceStatus: nextStatus,

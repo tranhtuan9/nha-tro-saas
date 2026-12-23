@@ -184,12 +184,6 @@ export default function RenterOverviewPage() {
           </Link>
         </div>
 
-        {activeContract && activeContract.status === "ACTIVE" && (
-          <div className="lg:col-span-2">
-            <RenterCheckoutSection contractId={activeContract.id} />
-          </div>
-        )}
-
         {/* Chỉ số điện nước kỳ gần nhất */}
         <div className="flex flex-col rounded-lg border border-border bg-surface shadow-card">
           <div className="border-b border-border px-4 py-3">
@@ -223,6 +217,10 @@ export default function RenterOverviewPage() {
           </Link>
         </div>
       </div>
+
+      {activeContract && activeContract.status === "ACTIVE" && (
+        <RenterCheckoutSection contractId={activeContract.id} />
+      )}
     </div>
   );
 }
