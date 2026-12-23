@@ -123,14 +123,24 @@ export function RenterCheckoutSection({ contractId }: { contractId: string }) {
           <p className="font-semibold text-ink">
             Người ở cùng / Tạm trú ({occupantsSwr.data?.length ?? 0})
           </p>
-          <ul className="space-y-1 text-muted">
-            {occupantsSwr.data?.map((occ) => (
-              <li key={occ.id}>
-                • <span className="font-medium text-ink">{occ.fullName}</span>
-                {occ.relationship ? ` (${occ.relationship})` : ""} · SĐT: {occ.phone ?? "—"} · CCCD:{" "}
-                {occ.nationalId ?? "—"}
-              </li>
-            ))}
+          <ul className="space-y-1.5 text-muted">
+            {occupantsSwr.data?.map((occ) => {
+              const isRegistered = occ.tempResidenceStatus === "REGISTERED";
+              return (
+                <li key={occ.id} className="flex flex-wrap items-center gap-2">
+                  <span>
+                    • <span className="font-medium text-ink">{occ.fullName}</span>
+                    {occ.relationship ? ` (${occ.relationship})` : ""} · SĐT: {occ.phone ?? "—"} · CCCD:{" "}
+                    {occ.nationalId ?? "—"}
+                  </span>
+                  <Badge tone={isRegistered ? "success" : "warning"}>
+                    {isRegistered
+                      ? `Đã ĐK tạm trú${occ.tempResidenceRegisteredAt ? ` (${formatDate(occ.tempResidenceRegisteredAt)})` : ""}`
+                      : "Chưa ĐK tạm trú"}
+                  </Badge>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

@@ -96,6 +96,10 @@ export const createOccupantSchema = z.object({
   relationship: z.string().trim().max(60).optional().or(z.literal('')),
 });
 
+export const updateOccupantSchema = z.object({
+  tempResidenceStatus: z.enum(['NOT_REGISTERED', 'REGISTERED']),
+});
+
 export type ContractIdParam = z.infer<typeof contractIdParamSchema>;
 export type ContractListQuery = z.infer<typeof contractListQuerySchema>;
 export type CreateContractInput = z.infer<typeof createContractSchema>;
@@ -105,3 +109,4 @@ export type CreateCheckoutRequestInput = z.infer<typeof createCheckoutRequestSch
 export type RespondCheckoutRequestInput = z.infer<typeof respondCheckoutRequestSchema>;
 export type SaveHandoverChecklistInput = z.infer<typeof saveHandoverChecklistSchema>;
 export type CreateOccupantInput = z.infer<typeof createOccupantSchema>;
+export type UpdateOccupantInput = z.infer<typeof updateOccupantSchema>;

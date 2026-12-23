@@ -89,6 +89,8 @@ export interface ContractOccupantItem {
   phone: string | null;
   nationalId: string | null;
   relationship: string | null;
+  tempResidenceStatus?: "NOT_REGISTERED" | "REGISTERED";
+  tempResidenceRegisteredAt?: string | null;
   createdAt: string;
 }
 

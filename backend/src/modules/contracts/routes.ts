@@ -55,6 +55,11 @@ router.get(
   contractController.listOccupants
 );
 router.post('/:id/occupants', requireRole(UserRole.LANDLORD), contractController.addOccupant);
+router.patch(
+  '/occupants/:occupantId',
+  requireRole(UserRole.LANDLORD),
+  contractController.updateOccupant
+);
 router.delete(
   '/occupants/:occupantId',
   requireRole(UserRole.LANDLORD),

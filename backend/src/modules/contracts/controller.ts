@@ -15,6 +15,7 @@ import {
   saveHandoverChecklistSchema,
   occupantIdParamSchema,
   createOccupantSchema,
+  updateOccupantSchema,
 } from './schema';
 
 // tenantId/userId/role CHỈ lấy từ JWT đã xác thực (req.user), không lấy từ body/query/params.
@@ -128,6 +129,14 @@ export const addOccupant = asyncHandler(async (req: Request, res: Response) => {
   const input = createOccupantSchema.parse(req.body);
   const data = await contractService.addOccupant(context, id, input);
   res.status(201).json({ data });
+});
+
+export const updateOccupant = asyncHandler(async (req: Request, res: Response) => {
+  const context = getContext(req);
+  const { occupantId } = occupantIdParamSchema.parse(req.params);
+  const input = updateOccupantSchema.parse(req.body);
+  const data = await contractService.updateOccupant(context, occupantId, input);
+  res.status(200).json({ data });
 });
 
 export const removeOccupant = asyncHandler(async (req: Request, res: Response) => {

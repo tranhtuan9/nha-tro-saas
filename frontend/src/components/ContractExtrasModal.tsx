@@ -83,6 +83,26 @@ export function ContractExtrasModal({ contractId, roomCode, onClose }: ContractE
     }
   }
 
+  async function handleToggleTempResidence(occ: ContractOccupantItem) {
+    const nextStatus =
+      occ.tempResidenceStatus === "REGISTERED" ? "NOT_REGISTERED" : "REGISTERED";
+    try {
+      await api.patch(`/contracts/occupants/${occ.id}`, {
+        tempResidenceStatus: nextStatus,
+      });
+      await occupantsSwr.mutate();
+      notifyApp({
+        tone: "success",
+        message:
+          nextStatus === "REGISTERED"
+            ? "Đã đánh dấu đã đăng ký tạm trú"
+            : "Đã chuyển về chưa đăng ký tạm trú",
+      });
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    }
+  }
+
   async function handleRemoveOccupant(occupantId: string) {
     try {
       await api.delete(`/contracts/occupants/${occupantId}`);
@@ -218,21 +238,40 @@ export function ContractExtrasModal({ contractId, roomCode, onClose }: ContractE
               {(occupantsSwr.data ?? []).length === 0 ? (
                 <p className="p-3 text-xs text-muted">Chưa có người ở cùng nào được ghi nhận.</p>
               ) : (
-                occupantsSwr.data?.map((occ) => (
-                  <div key={occ.id} className="flex items-center justify-between p-3 text-sm">
-                    <div>
-                      <p className="font-semibold text-ink">
-                        {occ.fullName} {occ.relationship ? `(${occ.relationship})` : ""}
-                      </p>
-                      <p className="text-xs text-muted">
-                        SĐT: {occ.phone ?? "—"} · CCCD: {occ.nationalId ?? "—"}
-                      </p>
+                occupantsSwr.data?.map((occ) => {
+                  const isRegistered = occ.tempResidenceStatus === "REGISTERED";
+                  return (
+                    <div key={occ.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-ink">
+                            {occ.fullName} {occ.relationship ? `(${occ.relationship})` : ""}
+                          </p>
+                          <Badge tone={isRegistered ? "success" : "warning"}>
+                            {isRegistered ? "Đã đăng ký tạm trú" : "Chưa đăng ký tạm trú"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted">
+                          SĐT: {occ.phone ?? "—"} · CCCD: {occ.nationalId ?? "—"}
+                          {isRegistered && occ.tempResidenceRegisteredAt
+                            ? ` · Ngày ĐK: ${formatDate(occ.tempResidenceRegisteredAt)}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          onClick={() => void handleToggleTempResidence(occ)}
+                        >
+                          {isRegistered ? "Hủy ĐK tạm trú" : "Đánh dấu đã ĐK"}
+                        </Button>
+                        <Button variant="secondary" onClick={() => void handleRemoveOccupant(occ.id)}>
+                          Xóa
+                        </Button>
+                      </div>
                     </div>
-                    <Button variant="secondary" onClick={() => void handleRemoveOccupant(occ.id)}>
-                      Xóa
-                    </Button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

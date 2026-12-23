@@ -580,15 +580,22 @@ model HandoverChecklist {
   @@map("handover_checklists")
 }
 
+enum TempResidenceStatus {
+  NOT_REGISTERED
+  REGISTERED
+}
+
 model ContractOccupant {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId     String   @map("tenant_id") @db.Uuid
-  contractId   String   @map("contract_id") @db.Uuid
-  fullName     String   @map("full_name") @db.VarChar(150)
-  phone        String?  @db.VarChar(20)
-  nationalId   String?  @map("national_id") @db.VarChar(20)
-  relationship String?  @db.VarChar(60)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id                      String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                String              @map("tenant_id") @db.Uuid
+  contractId              String              @map("contract_id") @db.Uuid
+  fullName                String              @map("full_name") @db.VarChar(150)
+  phone                   String?             @db.VarChar(20)
+  nationalId              String?             @map("national_id") @db.VarChar(20)
+  relationship            String?             @db.VarChar(60)
+  tempResidenceStatus     TempResidenceStatus @default(NOT_REGISTERED) @map("temp_residence_status")
+  tempResidenceRegisteredAt DateTime?         @map("temp_residence_registered_at") @db.Timestamptz
+  createdAt               DateTime            @default(now()) @map("created_at") @db.Timestamptz
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id])
   contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)

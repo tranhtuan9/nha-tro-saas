@@ -12,6 +12,7 @@ import {
   RespondCheckoutRequestInput,
   SaveHandoverChecklistInput,
   CreateOccupantInput,
+  UpdateOccupantInput,
 } from './schema';
 
 const contractSelect = {
@@ -649,6 +650,32 @@ export async function addOccupant(
   return {
     ...created,
     nationalId: maskNationalId(created.nationalId),
+  };
+}
+
+export async function updateOccupant(
+  context: TenantContext,
+  occupantId: string,
+  input: UpdateOccupantInput
+) {
+  const db = getTenantDb(context);
+  const existing = await db.contractOccupant.findUnique({
+    where: { id: occupantId },
+    select: { id: true },
+  });
+  if (!existing) throw ApiError.notFound('OCCUPANT_NOT_FOUND', 'Không tìm thấy người ở cùng');
+
+  const updated = await db.contractOccupant.update({
+    where: { id: occupantId },
+    data: {
+      tempResidenceStatus: input.tempResidenceStatus,
+      tempResidenceRegisteredAt:
+        input.tempResidenceStatus === 'REGISTERED' ? new Date() : null,
+    },
+  });
+  return {
+    ...updated,
+    nationalId: maskNationalId(updated.nationalId),
   };
 }
 
