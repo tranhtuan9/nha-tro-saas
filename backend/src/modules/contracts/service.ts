@@ -48,7 +48,7 @@ const contractListSelect = {
 type ContractListRow = Prisma.ContractGetPayload<{ select: typeof contractListSelect }>;
 
 
-// Q2: chi tiáº¿t tráº£ kÃ¨m room (pháº³ng, cÃ³ propertyName) vÃ  renter (KHÃ”NG passwordHash/nationalId).
+// Q2: chi tiết trả kèm room (phẳng, có propertyName) v�  renter (KH�NG passwordHash/nationalId).
 const contractDetailSelect = {
   ...contractSelect,
   room: {
@@ -65,7 +65,7 @@ const contractDetailSelect = {
 type ContractDetailRow = Prisma.ContractGetPayload<{ select: typeof contractDetailSelect }>;
 
 /**
- * Q2/Pháº§n C: tiá»n tá»‡ Decimal (monthlyRent, deposit) tráº£ JSON dáº¡ng string.
+ * Q2/Phần C: tiền t�! Decimal (monthlyRent, deposit) trả JSON dạng string.
  */
 function serializeContract(contract: ContractRow) {
   return {
@@ -147,23 +147,23 @@ export async function listContracts(context: TenantContext, query: ContractListQ
 }
 
 /**
- * Validate dá»¯ liá»‡u táº¡o há»£p Ä‘á»“ng (renter, phÃ²ng, há»£p Ä‘á»“ng Ä‘ang hiá»‡u lá»±c cá»§a phÃ²ng).
- * DÃ¹ng CHUNG cho previewContract vÃ  create hai Ä‘Æ°á»ng khÃ´ng bao giá» lá»‡ch luáº­t.
- * Gá»i bÃªn trong transaction (tx).
+ * Validate dữ li�!u tạo hợp ��ng (renter, phòng, hợp ��ng �ang hi�!u lực của phòng).
+ * Dùng CHUNG cho previewContract v�  create hai �ường không bao giờ l�!ch luật.
+ * Gọi bên trong transaction (tx).
  */
 async function buildContractData(
   tx: Prisma.TransactionClient,
   input: CreateContractInput
 ): Promise<{ room: { id: string; roomCode: string } }> {
-  // Q1: endDate pháº£i lá»›n hÆ¡n startDate (startDate quÃ¡ khá»© thÃ¬ váº«n cho phÃ©p).
+  // Q1: endDate phải l�:n hơn startDate (startDate quá khứ thì vẫn cho phép).
   if (input.endDate <= input.startDate) {
     throw ApiError.badRequest(
       'INVALID_DATE_RANGE',
-      'NgÃ y káº¿t thÃºc pháº£i lá»›n hÆ¡n ngÃ y báº¯t Ä‘áº§u'
+      'Ng� y kết thúc phải l�:n hơn ng� y bắt �ầu'
     );
   }
 
-  // renterId pháº£i trá» tá»›i User RENTER trong cÃ¹ng Tenant (RLS tá»± lá»c Tenant khÃ¡c).
+  // renterId phải trỏ t�:i User RENTER trong cùng Tenant (RLS tự lọc Tenant khác).
   const renter = await tx.user.findUnique({
     where: { id: input.renterId },
     select: { id: true, role: true },
@@ -171,7 +171,7 @@ async function buildContractData(
   if (!renter || renter.role !== UserRole.RENTER) {
     throw ApiError.badRequest(
       'INVALID_RENTER',
-      'renterId khÃ´ng há»£p lá»‡: ngÆ°á»i dÃ¹ng khÃ´ng tá»“n táº¡i hoáº·c khÃ´ng pháº£i NgÆ°á»i thuÃª'
+      'renterId không hợp l�!: người dùng không t�n tại hoặc không phải Người thuê'
     );
   }
 
@@ -185,36 +185,36 @@ async function buildContractData(
       property: { select: { isActive: true } },
     },
   });
-  if (!room) throw ApiError.notFound('ROOM_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y phÃ²ng');
+  if (!room) throw ApiError.notFound('ROOM_NOT_FOUND', 'Không tìm thấy phòng');
 
-  // NhÃ  trá» cá»§a phÃ²ng Ä‘Ã£ bá»‹ áº©n -> khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng má»›i.
+  // Nh�  trọ của phòng �ã b�9 ẩn -> không thỒ tạo hợp ��ng m�:i.
   if (!room.property.isActive) {
     throw ApiError.badRequest(
       'PROPERTY_INACTIVE',
-      'NhÃ  trá» cá»§a phÃ²ng Ä‘Ã£ bá»‹ áº©n, khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng'
+      'Nh�  trọ của phòng �ã b�9 ẩn, không thỒ tạo hợp ��ng'
     );
   }
 
-  // PhÃ²ng Ä‘ang báº£o trÃ¬ -> khÃ´ng kháº£ dá»¥ng.
+  // Phòng �ang bảo trì -> không khả dụng.
   if (room.status === RoomStatus.MAINTENANCE) {
     throw ApiError.conflict(
       'ROOM_NOT_AVAILABLE',
-      'PhÃ²ng Ä‘ang báº£o trÃ¬, khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng'
+      'Phòng �ang bảo trì, không thỒ tạo hợp ��ng'
     );
   }
 
-  // NgÃ y Ä‘á»‡m dá»n phÃ²ng (turnover_days): khÃ´ng cho thuÃª trÆ°á»›c ngÃ y sáºµn sÃ ng.
+  // Ng� y ��!m dọn phòng (turnover_days): không cho thuê trư�:c ng� y sẵn s� ng.
   const startDateObj = new Date(`${input.startDate}T00:00:00.000Z`);
   if (room.availableFrom && startDateObj < room.availableFrom) {
     const readyDateStr = room.availableFrom.toISOString().slice(0, 10);
     throw ApiError.conflict(
       'ROOM_IN_TURNOVER',
-      `PhÃ²ng Ä‘ang trong thá»i gian dá»n dáº¹p/báº£o trÃ¬, chá»‰ sáºµn sÃ ng tá»« ngÃ y ${readyDateStr}`,
+      `Phòng �ang trong thời gian dọn dẹp/bảo trì, ch�0 sẵn s� ng từ ng� y ${readyDateStr}`,
       { availableFrom: readyDateStr }
     );
   }
 
-  // Má»—i phÃ²ng chá»‰ má»™t há»£p Ä‘á»“ng ACTIVE (cháº·n sá»›m; race váº«n báº¯t bá»Ÿi uq_contract_active_room).
+  // M�i phòng ch�0 m�"t hợp ��ng ACTIVE (chặn s�:m; race vẫn bắt b�xi uq_contract_active_room).
   const activeContract = await tx.contract.findFirst({
     where: { roomId: input.roomId, status: ContractStatus.ACTIVE },
     select: { id: true },
@@ -222,7 +222,7 @@ async function buildContractData(
   if (activeContract) {
     throw ApiError.conflict(
       'ROOM_ALREADY_OCCUPIED',
-      'PhÃ²ng Ä‘Ã£ cÃ³ há»£p Ä‘á»“ng hiá»‡u lá»±c, khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng má»›i'
+      'Phòng �ã có hợp ��ng hi�!u lực, không thỒ tạo hợp ��ng m�:i'
     );
   }
 
@@ -230,8 +230,8 @@ async function buildContractData(
 }
 
 /**
- * UC15 (xem trÆ°á»›c): validate nhÆ° create nhÆ°ng KHÃ”NG ghi gÃ¬.
- * DÃ¹ng cho AI táº¡o Ä‘á» xuáº¥t (UC22) vÃ  kiá»ƒm tra láº¡i khi xÃ¡c nháº­n (UC23).
+ * UC15 (xem trư�:c): validate như create nhưng KH�NG ghi gì.
+ * Dùng cho AI tạo �ề xuất (UC22) v�  kiỒm tra lại khi xác nhận (UC23).
  */
 export async function previewContract(context: TenantContext, input: CreateContractInput) {
   const db = getTenantDb(context);
@@ -254,8 +254,8 @@ export async function previewContract(context: TenantContext, input: CreateContr
 }
 
 /**
- * UC15: Táº¡o há»£p Ä‘á»“ng. Táº¡o Contract + chuyá»ƒn Room sang OCCUPIED trong Má»˜T transaction
- * (khÃ´ng cáº§n khÃ³a dÃ²ng Tenant vÃ¬ khÃ´ng liÃªn quan giá»›i háº¡n gÃ³i).
+ * UC15: Tạo hợp ��ng. Tạo Contract + chuyỒn Room sang OCCUPIED trong M��T transaction
+ * (không cần khóa dòng Tenant vì không liên quan gi�:i hạn gói).
  */
 export async function createContract(context: TenantContext, input: CreateContractInput) {
   const db = getTenantDb(context);
@@ -279,7 +279,7 @@ export async function createContract(context: TenantContext, input: CreateContra
         select: contractSelect,
       });
 
-      // CÃ¹ng transaction: phÃ²ng vá»«a cÃ³ há»£p Ä‘á»“ng ACTIVE -> OCCUPIED.
+      // Cùng transaction: phòng vừa có hợp ��ng ACTIVE -> OCCUPIED.
       await tx.room.update({
         where: { id: input.roomId },
         data: { status: RoomStatus.OCCUPIED },
@@ -288,11 +288,11 @@ export async function createContract(context: TenantContext, input: CreateContra
       return serializeContract(contract);
     });
   } catch (err) {
-    // Partial unique index uq_contract_active_room (má»—i phÃ²ng chá»‰ 1 há»£p Ä‘á»“ng ACTIVE).
+    // Partial unique index uq_contract_active_room (m�i phòng ch�0 1 hợp ��ng ACTIVE).
     if (isUniqueViolation(err)) {
       throw ApiError.conflict(
         'ROOM_ALREADY_OCCUPIED',
-        'PhÃ²ng Ä‘Ã£ cÃ³ há»£p Ä‘á»“ng hiá»‡u lá»±c, khÃ´ng thá»ƒ táº¡o há»£p Ä‘á»“ng má»›i'
+        'Phòng �ã có hợp ��ng hi�!u lực, không thỒ tạo hợp ��ng m�:i'
       );
     }
     throw err;
@@ -306,13 +306,13 @@ export async function getContract(context: TenantContext, contractId: string) {
     select: contractDetailSelect,
   });
 
-  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
   return serializeContractDetail(contract);
 }
 
 /**
- * Äá»‘i chiáº¿u tiá»n cá»c vá»›i cÃ´ng ná»£ trÆ°á»›c khi tráº£ phÃ²ng.
- * Chá»‰ Ä‘áº¿m hÃ³a Ä‘Æ¡n UNPAID (Ä‘Ã£ gá»“m hÃ³a Ä‘Æ¡n quÃ¡ háº¡n); khÃ´ng tÃ­nh hÃ³a Ä‘Æ¡n CANCELLED/PAID.
+ * Đ�i chiếu tiền cọc v�:i công nợ trư�:c khi trả phòng.
+ * Ch�0 �ếm hóa �ơn UNPAID (�ã g�m hóa �ơn quá hạn); không tính hóa �ơn CANCELLED/PAID.
  */
 export async function getContractSettlementPreview(context: TenantContext, contractId: string) {
   const db = getTenantDb(context);
@@ -322,7 +322,7 @@ export async function getContractSettlementPreview(context: TenantContext, contr
       where: { id: contractId },
       select: { id: true, deposit: true },
     });
-    if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+    if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
 
     const unpaid = await tx.invoice.aggregate({
       where: { contractId, status: InvoiceStatus.UNPAID },
@@ -342,7 +342,7 @@ export async function getContractSettlementPreview(context: TenantContext, contr
 }
 
 /**
- * Sá»­a há»£p Ä‘á»“ng: chá»‰ sá»­a Ä‘Æ°á»£c há»£p Ä‘á»“ng ACTIVE; khÃ´ng Ä‘á»•i roomId/renterId/startDate.
+ * Sửa hợp ��ng: ch�0 sửa �ược hợp ��ng ACTIVE; không ��"i roomId/renterId/startDate.
  */
 export async function updateContract(
   context: TenantContext,
@@ -356,18 +356,18 @@ export async function updateContract(
       where: { id: contractId },
       select: { id: true, status: true, startDate: true },
     });
-    if (!existing) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+    if (!existing) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
     if (existing.status !== ContractStatus.ACTIVE) {
       throw ApiError.conflict(
         'CONTRACT_NOT_ACTIVE',
-        'Chá»‰ chá»‰nh sá»­a Ä‘Æ°á»£c há»£p Ä‘á»“ng Ä‘ang hiá»‡u lá»±c'
+        'Ch�0 ch�0nh sửa �ược hợp ��ng �ang hi�!u lực'
       );
     }
 
     if (input.endDate !== undefined && input.endDate <= dateOnlyToString(existing.startDate)) {
       throw ApiError.badRequest(
         'INVALID_DATE_RANGE',
-        'NgÃ y káº¿t thÃºc pháº£i lá»›n hÆ¡n ngÃ y báº¯t Ä‘áº§u'
+        'Ng� y kết thúc phải l�:n hơn ng� y bắt �ầu'
       );
     }
 
@@ -387,8 +387,8 @@ export async function updateContract(
 }
 
 /**
- * Cháº¥m dá»©t há»£p Ä‘á»“ng sá»›m: status = TERMINATED + Room -> AVAILABLE trong Má»˜T transaction.
- * reason lÆ°u vÃ o cá»™t terminated_reason (Ä‘Ã£ thÃªm migration riÃªng).
+ * Chấm dứt hợp ��ng s�:m: status = TERMINATED + Room -> AVAILABLE trong M��T transaction.
+ * reason lưu v� o c�"t terminated_reason (�ã thêm migration riêng).
  */
 export async function terminateContract(
   context: TenantContext,
@@ -407,11 +407,11 @@ export async function terminateContract(
         room: { select: { property: { select: { turnoverDays: true } } } },
       },
     });
-    if (!existing) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+    if (!existing) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
     if (existing.status !== ContractStatus.ACTIVE) {
       throw ApiError.conflict(
         'CONTRACT_NOT_ACTIVE',
-        'Chá»‰ cháº¥m dá»©t Ä‘Æ°á»£c há»£p Ä‘á»“ng Ä‘ang hiá»‡u lá»±c'
+        'Ch�0 chấm dứt �ược hợp ��ng �ang hi�!u lực'
       );
     }
 
@@ -430,7 +430,7 @@ export async function terminateContract(
         ? new Date(getTodayDateOnly().getTime() + turnoverDays * 24 * 60 * 60 * 1000)
         : null;
 
-    // CÃ¹ng transaction: tráº£ phÃ²ng vá» AVAILABLE vÃ  Ä‘áº·t ngÃ y sáºµn sÃ ng theo turnover_days.
+    // Cùng transaction: trả phòng về AVAILABLE v�  �ặt ng� y sẵn s� ng theo turnover_days.
     await tx.room.update({
       where: { id: existing.roomId },
       data: { status: RoomStatus.AVAILABLE, availableFrom },
@@ -447,16 +447,16 @@ export async function createCheckoutRequest(
 ) {
   const db = getTenantDb(context);
   if (!context.userId) {
-    throw ApiError.forbidden('NO_USER', 'TÃ i khoáº£n khÃ´ng há»£p lá»‡');
+    throw ApiError.forbidden('NO_USER', 'T� i khoản không hợp l�!');
   }
 
   const contract = await db.contract.findUnique({
     where: { id: contractId },
     select: { id: true, status: true, renterId: true, room: { select: { roomCode: true } } },
   });
-  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
   if (contract.status !== ContractStatus.ACTIVE) {
-    throw ApiError.conflict('CONTRACT_NOT_ACTIVE', 'Chá»‰ gá»­i yÃªu cáº§u tráº£ phÃ²ng cho há»£p Ä‘á»“ng Ä‘ang hiá»‡u lá»±c');
+    throw ApiError.conflict('CONTRACT_NOT_ACTIVE', 'Ch�0 gửi yêu cầu trả phòng cho hợp ��ng �ang hi�!u lực');
   }
 
   const pending = await db.checkoutRequest.findFirst({
@@ -464,7 +464,7 @@ export async function createCheckoutRequest(
     select: { id: true },
   });
   if (pending) {
-    throw ApiError.conflict('CHECKOUT_REQUEST_PENDING', 'Há»£p Ä‘á»“ng nÃ y Ä‘ang cÃ³ yÃªu cáº§u tráº£ phÃ²ng chá» duyá»‡t');
+    throw ApiError.conflict('CHECKOUT_REQUEST_PENDING', 'Hợp ��ng n� y �ang có yêu cầu trả phòng chờ duy�!t');
   }
 
   const created = await db.checkoutRequest.create({
@@ -477,8 +477,8 @@ export async function createCheckoutRequest(
     },
   });
 
-  // Renter ghi notification cho Landlord (ngÆ°á»i khÃ¡c) â€” dÃ¹ng prismaSystem (BYPASSRLS).
-  // tenantId luÃ´n láº¥y tá»« JWT Ä‘Ã£ xÃ¡c thá»±c.
+  // Renter ghi notification cho Landlord (người khác) � dùng prismaSystem (BYPASSRLS).
+  // tenantId luôn lấy từ JWT �ã xác thực.
   try {
     const landlord = await prismaSystem.user.findFirst({
       where: { tenantId: context.tenantId, role: UserRole.LANDLORD },
@@ -490,8 +490,8 @@ export async function createCheckoutRequest(
           tenantId: context.tenantId,
           userId: landlord.id,
           type: 'CHECKOUT_REQUEST',
-          title: 'YÃªu cáº§u tráº£ phÃ²ng má»›i',
-          content: `NgÆ°á»i thuÃª phÃ²ng ${contract.room.roomCode} vá»«a gá»­i yÃªu cáº§u tráº£ phÃ²ng ngÃ y ${input.requestedDate}.`,
+          title: 'Yêu cầu trả phòng m�:i',
+          content: `Người thuê phòng ${contract.room.roomCode} vừa gửi yêu cầu trả phòng ng� y ${input.requestedDate}.`,
           entityId: created.id,
         },
       });
@@ -528,7 +528,7 @@ export async function respondCheckoutRequest(
     where: { id: requestId },
     select: { id: true, status: true, renterId: true },
   });
-  if (!existing) throw ApiError.notFound('CHECKOUT_REQUEST_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y yÃªu cáº§u tráº£ phÃ²ng');
+  if (!existing) throw ApiError.notFound('CHECKOUT_REQUEST_NOT_FOUND', 'Không tìm thấy yêu cầu trả phòng');
 
   const updated = await db.checkoutRequest.update({
     where: { id: requestId },
@@ -544,12 +544,12 @@ export async function respondCheckoutRequest(
         tenantId: context.tenantId,
         userId: existing.renterId,
         type: 'CHECKOUT_RESPONDED',
-        title: input.status === 'APPROVED' ? 'YÃªu cáº§u tráº£ phÃ²ng Ä‘Æ°á»£c duyá»‡t' : 'YÃªu cáº§u tráº£ phÃ²ng bá»‹ tá»« chá»‘i',
+        title: input.status === 'APPROVED' ? 'Yêu cầu trả phòng �ược duy�!t' : 'Yêu cầu trả phòng b�9 từ ch�i',
         content:
           input.landlordNote ||
           (input.status === 'APPROVED'
-            ? 'Chá»§ trá» Ä‘Ã£ duyá»‡t yÃªu cáº§u tráº£ phÃ²ng cá»§a báº¡n.'
-            : 'Chá»§ trá» Ä‘Ã£ tá»« chá»‘i yÃªu cáº§u tráº£ phÃ²ng cá»§a báº¡n.'),
+            ? 'Chủ trọ �ã duy�!t yêu cầu trả phòng của bạn.'
+            : 'Chủ trọ �ã từ ch�i yêu cầu trả phòng của bạn.'),
         entityId: updated.id,
       },
     });
@@ -581,7 +581,7 @@ export async function saveHandoverChecklist(
     where: { id: contractId },
     select: { id: true },
   });
-  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
 
   const attachmentUrls = await saveHandoverImages(input.attachments ?? []);
   return db.handoverChecklist.upsert({
@@ -609,8 +609,8 @@ export async function saveHandoverChecklist(
 
 function maskNationalId(value: string | null): string | null {
   if (!value) return null;
-  if (value.length <= 4) return 'â€¢â€¢â€¢â€¢';
-  return `${value.slice(0, 3)}${'â€¢'.repeat(Math.max(2, value.length - 5))}${value.slice(-2)}`;
+  if (value.length <= 4) return '⬢⬢⬢⬢';
+  return `${value.slice(0, 3)}${'⬢'.repeat(Math.max(2, value.length - 5))}${value.slice(-2)}`;
 }
 
 export async function listOccupants(context: TenantContext, contractId: string) {
@@ -635,7 +635,7 @@ export async function addOccupant(
     where: { id: contractId },
     select: { id: true },
   });
-  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+  if (!contract) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
 
   const created = await db.contractOccupant.create({
     data: {
@@ -663,7 +663,7 @@ export async function updateOccupant(
     where: { id: occupantId },
     select: { id: true },
   });
-  if (!existing) throw ApiError.notFound('OCCUPANT_NOT_FOUND', 'Không tìm thấy người ở cùng');
+  if (!existing) throw ApiError.notFound('OCCUPANT_NOT_FOUND', 'Kh�ng t�m th�y ng��i � c�ng');
 
   const updated = await db.contractOccupant.update({
     where: { id: occupantId },
@@ -685,13 +685,13 @@ export async function removeOccupant(context: TenantContext, occupantId: string)
     where: { id: occupantId },
     select: { id: true },
   });
-  if (!existing) throw ApiError.notFound('OCCUPANT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y ngÆ°á»i á»Ÿ cÃ¹ng');
+  if (!existing) throw ApiError.notFound('OCCUPANT_NOT_FOUND', 'Không tìm thấy người �x cùng');
   await db.contractOccupant.delete({ where: { id: occupantId } });
   return { deleted: true };
 }
 
 /**
- * Káº¿t thÃºc há»£p Ä‘á»“ng theo ká»³: status = ENDED + Room -> AVAILABLE trong Má»˜T transaction.
+ * Kết thúc hợp ��ng theo kỳ: status = ENDED + Room -> AVAILABLE trong M��T transaction.
  */
 export async function endContract(context: TenantContext, contractId: string) {
   const db = getTenantDb(context);
@@ -706,11 +706,11 @@ export async function endContract(context: TenantContext, contractId: string) {
         room: { select: { property: { select: { turnoverDays: true } } } },
       },
     });
-    if (!existing) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'KhÃ´ng tÃ¬m tháº¥y há»£p Ä‘á»“ng');
+    if (!existing) throw ApiError.notFound('CONTRACT_NOT_FOUND', 'Không tìm thấy hợp ��ng');
     if (existing.status !== ContractStatus.ACTIVE) {
       throw ApiError.conflict(
         'CONTRACT_NOT_ACTIVE',
-        'Chá»‰ káº¿t thÃºc Ä‘Æ°á»£c há»£p Ä‘á»“ng Ä‘ang hiá»‡u lá»±c'
+        'Ch�0 kết thúc �ược hợp ��ng �ang hi�!u lực'
       );
     }
 
